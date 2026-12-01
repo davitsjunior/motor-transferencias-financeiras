@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: motor-transferencias-financeiras
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/motor_transferencias
+    username: motor_app
+    password: motor_dev_123
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true

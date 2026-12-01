@@ -1,6 +1,11 @@
 spring:
   application:
     name: motor-transferencias-financeiras
+    datasource:
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 2
+        connection-timeout: 5000
 
   datasource:
     url: jdbc:postgresql://localhost:5432/motor_transferencias

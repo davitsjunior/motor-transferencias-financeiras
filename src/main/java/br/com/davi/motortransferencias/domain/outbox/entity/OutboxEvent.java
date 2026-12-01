@@ -1,6 +1,7 @@
 
-package br.com.davi.motortransferencias.domain.outbox;
+package br.com.davi.motortransferencias.domain.outbox.entity;
 
+import br.com.davi.motortransferencias.domain.outbox.OutboxEventStatus;
 import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
@@ -127,12 +128,8 @@ public class OutboxEvent {
         return publishedAt;
     }
 
+
     public void markAsProcessing(OffsetDateTime lockedUntil) {
-        if (this.status != OutboxEventStatus.PENDING) {
-            throw new IllegalStateException(
-                    "Only pending events can be processed"
-            );
-        }
 
         if (lockedUntil == null || !lockedUntil.isAfter(OffsetDateTime.now())) {
             throw new IllegalArgumentException(
@@ -140,9 +137,26 @@ public class OutboxEvent {
             );
         }
 
+        if (this.status == OutboxEventStatus.PROCESSING) {
+
+            if (this.lockedUntil == null ||
+                    this.lockedUntil.isAfter(OffsetDateTime.now())) {
+                throw new IllegalStateException(
+                        "Processing event still has a valid lock"
+                );
+            }
+
+        } else if (this.status != OutboxEventStatus.PENDING) {
+
+            throw new IllegalStateException(
+                    "Only pending or expired processing events can be processed"
+            );
+        }
+
         this.status = OutboxEventStatus.PROCESSING;
         this.lockedUntil = lockedUntil;
     }
+
 
     public void markAsPublished() {
         if (this.status != OutboxEventStatus.PROCESSING) {
@@ -156,6 +170,7 @@ public class OutboxEvent {
         this.lockedUntil = null;
         this.lastError = null;
     }
+
 
     public void registerFailure(
             String error,
@@ -180,6 +195,12 @@ public class OutboxEvent {
             );
         }
 
+        if (this.attempts + 1 < maxAttempts && nextAttemptAt == null) {
+            throw new IllegalArgumentException(
+                    "Next attempt date is required"
+            );
+        }
+
         this.attempts++;
         this.lastError = error;
         this.lockedUntil = null;
@@ -187,12 +208,6 @@ public class OutboxEvent {
         if (this.attempts >= maxAttempts) {
             this.status = OutboxEventStatus.DEAD;
             return;
-        }
-
-        if (nextAttemptAt == null) {
-            throw new IllegalArgumentException(
-                    "Next attempt date is required"
-            );
         }
 
         this.status = OutboxEventStatus.PENDING;

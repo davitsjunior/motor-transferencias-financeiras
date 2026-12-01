@@ -1,6 +1,8 @@
 
-package br.com.davi.motortransferencias.domain.outbox;
+package br.com.davi.motortransferencias.domain.outbox.entity;
 
+import br.com.davi.motortransferencias.domain.outbox.OutboxEventStatus;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -28,7 +30,7 @@ class OutboxEventTest {
         OutboxEvent event = createEvent();
 
         assertNotNull(event.getEventId());
-        assertEquals(OutboxEventStatus.PENDING, event.getStatus());
+        Assertions.assertEquals(OutboxEventStatus.PENDING, event.getStatus());
         assertEquals(0, event.getAttempts());
         assertNotNull(event.getCreatedAt());
         assertNotNull(event.getNextAttemptAt());

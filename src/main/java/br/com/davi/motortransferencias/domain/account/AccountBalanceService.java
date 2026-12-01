@@ -32,6 +32,10 @@ public class AccountBalanceService {
                 .orElseThrow(() ->
                         new IllegalArgumentException("Account balance not found"));
 
+        if (balance.getAccount().getStatus() != AccountStatus.ACTIVE) {
+            throw new IllegalStateException("Account is not active");
+        }
+
         if (balance.getAvailableBalance().compareTo(amount) < 0) {
             throw new IllegalArgumentException("Insufficient available balance");
         }

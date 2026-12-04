@@ -103,4 +103,21 @@ public class OutboxEventService {
 
         event.markAsPublished();
     }
+
+    @Transactional
+    public OutboxEvent createEvent(
+            String aggregateType,
+            String aggregateId,
+            String eventType,
+            String payload
+    ) {
+        OutboxEvent event = new OutboxEvent(
+                aggregateType,
+                aggregateId,
+                eventType,
+                payload
+        );
+
+        return outboxEventRepository.save(event);
+    }
 }

@@ -5,6 +5,7 @@ import br.com.davi.motortransferencias.domain.account.entity.Account;
 import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
 import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
 import br.com.davi.motortransferencias.domain.account.AccountStatus;
+import br.com.davi.motortransferencias.domain.outbox.service.OutboxEventService;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
 import br.com.davi.motortransferencias.domain.transfer.service.TransferService;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -33,6 +36,12 @@ class TransferServiceTest {
     @Mock
     private TransferRepository transferRepository;
 
+    @Mock
+    private OutboxEventService outboxEventService;
+
+    @Mock
+    private ObjectMapper objectMapper;
+
     @InjectMocks
     private TransferService transferService;
 
@@ -46,7 +55,7 @@ class TransferServiceTest {
     }
 
     @Test
-    void shouldInitiateTransferSuccessfully() {
+    void shouldInitiateTransferSuccessfully() throws Exception {
         BigDecimal amount = new BigDecimal("250.00");
 
         when(accountRepository.findById(1L))
@@ -56,7 +65,21 @@ class TransferServiceTest {
                 .thenReturn(Optional.of(destinationAccount));
 
         when(transferRepository.save(any(Transfer.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+                .thenAnswer(invocation -> {
+                    Transfer transfer = invocation.getArgument(0);
+                    ReflectionTestUtils.setField(transfer, "id", 100L);
+
+                    return transfer;
+                });
+
+        when(objectMapper.writeValueAsString(any()))
+                .thenReturn("""
+                    {
+                      "sourceAccountId": 1,
+                      "destinationAccountId": 2,
+                      "amount": 250.00
+                    }
+                    """);
 
         Transfer result = transferService.initiateTransfer(1L, 2L, amount);
 
@@ -66,6 +89,13 @@ class TransferServiceTest {
 
         verify(accountBalanceService).reserve(1L, amount);
         verify(transferRepository).save(any(Transfer.class));
+
+        verify(outboxEventService).createEvent(
+                eq("TRANSFER"),
+                anyString(),
+                eq("TRANSFER_REQUESTED"),
+                anyString()
+        );
     }
 
     @Test
@@ -173,4 +203,44 @@ class TransferServiceTest {
 
         verifyNoInteractions(accountBalanceService, transferRepository);
     }
+
+
+    @Test
+    void shouldPropagateExceptionWhenOutboxCreationFails() throws Exception {
+        BigDecimal amount = new BigDecimal("250.00");
+
+        when(accountRepository.findById(1L))
+                .thenReturn(Optional.of(sourceAccount));
+
+        when(accountRepository.findById(2L))
+                .thenReturn(Optional.of(destinationAccount));
+
+        when(transferRepository.save(any(Transfer.class)))
+                .thenAnswer(invocation -> {
+                    Transfer transfer = invocation.getArgument(0);
+                    ReflectionTestUtils.setField(transfer, "id", 100L);
+                    return transfer;
+                });
+
+        when(objectMapper.writeValueAsString(any()))
+                .thenReturn("{\"sourceAccountId\":1}");
+
+        doThrow(new IllegalStateException("Database unavailable"))
+                .when(outboxEventService)
+                .createEvent(anyString(), anyString(), anyString(), anyString());
+
+        assertThrows(IllegalStateException.class, () ->
+                transferService.initiateTransfer(1L, 2L, amount)
+        );
+
+        verify(accountBalanceService).reserve(1L, amount);
+        verify(transferRepository).save(any(Transfer.class));
+        verify(outboxEventService).createEvent(
+                eq("TRANSFER"),
+                eq("100"),
+                eq("TRANSFER_REQUESTED"),
+                anyString()
+        );
+    }
+
 }

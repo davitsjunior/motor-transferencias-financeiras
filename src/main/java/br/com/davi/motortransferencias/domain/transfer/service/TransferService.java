@@ -7,8 +7,11 @@ import br.com.davi.motortransferencias.domain.account.AccountStatus;
 import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
+import br.com.davi.motortransferencias.domain.outbox.service.OutboxEventService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 
@@ -18,15 +21,21 @@ public class TransferService {
     private final AccountRepository accountRepository;
     private final AccountBalanceService accountBalanceService;
     private final TransferRepository transferRepository;
+    private final OutboxEventService outboxEventService;
+    private final ObjectMapper objectMapper;
 
     public TransferService(
             AccountRepository accountRepository,
             AccountBalanceService accountBalanceService,
-            TransferRepository transferRepository
+            TransferRepository transferRepository,
+            OutboxEventService outboxEventService,
+            ObjectMapper objectMapper
     ) {
         this.accountRepository = accountRepository;
         this.accountBalanceService = accountBalanceService;
         this.transferRepository = transferRepository;
+        this.outboxEventService = outboxEventService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -54,7 +63,37 @@ public class TransferService {
 
         accountBalanceService.reserve(sourceAccountId, amount);
 
-        return transferRepository.save(transfer);
+        Transfer savedTransfer = transferRepository.save(transfer);
+
+        createTransferRequestedEvent(savedTransfer);
+
+        return savedTransfer;
+    }
+
+    private void createTransferRequestedEvent(Transfer transfer) {
+
+        TransferRequestedPayload payload = new TransferRequestedPayload(
+                transfer.getSourceAccount().getId(),
+                transfer.getDestinationAccount().getId(),
+                transfer.getAmount()
+        );
+
+        try {
+            String jsonPayload = objectMapper.writeValueAsString(payload);
+
+            outboxEventService.createEvent(
+                    "TRANSFER",
+                    transfer.getId().toString(),
+                    "TRANSFER_REQUESTED",
+                    jsonPayload
+            );
+
+        } catch (JacksonException exception) {
+            throw new IllegalStateException(
+                    "Não foi possível serializar o evento da transferência",
+                    exception
+            );
+        }
     }
 
     private void validateActiveAccount(Account account) {
@@ -62,4 +101,10 @@ public class TransferService {
             throw new IllegalStateException("Account is not active");
         }
     }
+
+    private record TransferRequestedPayload(
+            Long sourceAccountId,
+            Long destinationAccountId,
+            BigDecimal amount
+    ) {}
 }

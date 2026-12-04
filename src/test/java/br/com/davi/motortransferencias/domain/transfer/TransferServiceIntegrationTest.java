@@ -5,6 +5,7 @@ import br.com.davi.motortransferencias.domain.account.entity.Account;
 import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
 import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceRepository;
 import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
+import br.com.davi.motortransferencias.domain.outbox.service.OutboxEventService;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
 import br.com.davi.motortransferencias.domain.transfer.service.TransferService;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -53,6 +55,9 @@ class TransferServiceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @MockitoSpyBean
+    private OutboxEventService outboxEventService;
 
     @AfterEach
     void removeTestConstraint() {
@@ -123,4 +128,75 @@ class TransferServiceIntegrationTest {
                 "Nenhuma transferência deve permanecer persistida"
         );
     }
+
+
+    @Test
+    void shouldRollbackTransferAndBalanceReservationWhenOutboxPersistenceFails() {
+
+        // Arrange: cria as contas
+        Account sourceAccount = accountRepository.saveAndFlush(
+                new Account("500001", "Conta de origem")
+        );
+
+        Account destinationAccount = accountRepository.saveAndFlush(
+                new Account("500002", "Conta de destino")
+        );
+
+        // Arrange: disponibiliza R$ 1.000,00
+        AccountBalance balance = new AccountBalance(sourceAccount);
+        balance.deposit(new BigDecimal("1000.00"));
+
+        accountBalanceRepository.saveAndFlush(balance);
+
+        // Simula falha na criação do evento Outbox
+        org.mockito.Mockito.doThrow(
+                new IllegalStateException("Falha simulada no Outbox")
+        ).when(outboxEventService).createEvent(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()
+        );
+
+        // Act + Assert
+        assertThrows(
+                IllegalStateException.class,
+                () -> transferService.initiateTransfer(
+                        sourceAccount.getId(),
+                        destinationAccount.getId(),
+                        new BigDecimal("500.00")
+                )
+        );
+
+        // Assert: saldo disponível restaurado
+        AccountBalance finalBalance = accountBalanceRepository
+                .findById(sourceAccount.getId())
+                .orElseThrow();
+
+        assertEquals(
+                0,
+                new BigDecimal("1000.00").compareTo(
+                        finalBalance.getAvailableBalance()
+                )
+        );
+
+        // Assert: saldo reservado zerado
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(finalBalance.getReservedBalance())
+        );
+
+        // Assert: transferência desfeita
+        assertEquals(0, transferRepository.count());
+
+        // Assert: nenhum evento Outbox persistido
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM outbox_events",
+                        Long.class
+                )
+        );
+    }
+
 }

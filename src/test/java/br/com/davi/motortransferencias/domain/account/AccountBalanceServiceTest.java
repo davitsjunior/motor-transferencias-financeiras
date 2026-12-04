@@ -2,6 +2,7 @@ package br.com.davi.motortransferencias.domain.account;
 
 import br.com.davi.motortransferencias.domain.account.entity.Account;
 import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
+import br.com.davi.motortransferencias.domain.account.exception.AccountBalanceNotFoundException;
 import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceRepository;
 import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,6 +88,61 @@ class AccountBalanceServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> accountBalanceService.reserve(1L, BigDecimal.ZERO)
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldReturnBalanceWhenAccountExists() {
+
+        AccountBalance balance = mock(AccountBalance.class);
+
+        when(accountBalanceRepository.findById(1L))
+                .thenReturn(Optional.of(balance));
+
+        when(balance.getAvailableBalance())
+                .thenReturn(new BigDecimal("500.00"));
+
+        when(balance.getReservedBalance())
+                .thenReturn(new BigDecimal("100.00"));
+
+        AccountBalance result = accountBalanceService.getBalance(1L);
+
+        assertNotNull(result);
+        assertEquals(
+                new BigDecimal("500.00"),
+                result.getAvailableBalance()
+        );
+        assertEquals(
+                new BigDecimal("100.00"),
+                result.getReservedBalance()
+        );
+
+        verify(accountBalanceRepository).findById(1L);
+        verifyNoMoreInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenBalanceDoesNotExist() {
+
+        when(accountBalanceRepository.findById(999L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                AccountBalanceNotFoundException.class,
+                () -> accountBalanceService.getBalance(999L)
+        );
+
+        verify(accountBalanceRepository).findById(999L);
+    }
+
+    @Test
+    void shouldRejectInvalidAccountId() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.getBalance(0L)
         );
 
         verifyNoInteractions(accountBalanceRepository);

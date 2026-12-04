@@ -2,6 +2,7 @@ package br.com.davi.motortransferencias.domain.account.service;
 
 import br.com.davi.motortransferencias.domain.account.AccountStatus;
 import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
+import br.com.davi.motortransferencias.domain.account.exception.AccountBalanceNotFoundException;
 import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,5 +44,17 @@ public class AccountBalanceService {
         }
 
         balance.reserve(amount);
+    }
+
+    @Transactional(readOnly = true)
+    public AccountBalance getBalance(Long accountId) {
+
+        if (accountId == null || accountId <= 0) {
+            throw new IllegalArgumentException("Account ID must be positive");
+        }
+
+        return accountBalanceRepository.findById(accountId)
+                .orElseThrow(() ->
+                        new AccountBalanceNotFoundException(accountId));
     }
 }

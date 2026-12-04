@@ -99,7 +99,8 @@ class TransferServiceIntegrationTest {
                 () -> transferService.initiateTransfer(
                         sourceAccount.getId(),
                         destinationAccount.getId(),
-                        new BigDecimal("500.00")
+                        new BigDecimal("500.00"),
+                        "rollback-transfer-test-001"
                 )
         );
 
@@ -128,7 +129,6 @@ class TransferServiceIntegrationTest {
                 "Nenhuma transferência deve permanecer persistida"
         );
     }
-
 
     @Test
     void shouldRollbackTransferAndBalanceReservationWhenOutboxPersistenceFails() {
@@ -164,7 +164,8 @@ class TransferServiceIntegrationTest {
                 () -> transferService.initiateTransfer(
                         sourceAccount.getId(),
                         destinationAccount.getId(),
-                        new BigDecimal("500.00")
+                        new BigDecimal("500.00"),
+                        "rollback-outbox-test-001"
                 )
         );
 
@@ -198,5 +199,4 @@ class TransferServiceIntegrationTest {
                 )
         );
     }
-
 }

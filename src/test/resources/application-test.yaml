@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: motor-transferencias-financeiras-test
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/motor_transferencias_test
+    username: motor_app
+    password: motor_dev_123
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 5000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+  kafka:
+    bootstrap-servers: localhost:9092

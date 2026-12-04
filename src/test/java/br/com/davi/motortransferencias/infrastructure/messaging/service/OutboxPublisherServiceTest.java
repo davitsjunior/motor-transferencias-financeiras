@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -204,6 +205,42 @@ class OutboxPublisherServiceTest {
                 anyString(),
                 anyInt()
         );
+    }
+
+    @Test
+    void shouldPropagateExceptionWhenFailureRegistrationFails() {
+        OutboxEvent event = createOutboxEvent();
+        TransferRequestedEvent transferEvent = createTransferEvent();
+
+        when(outboxEventService.claimPendingEvents(10, 60))
+                .thenReturn(List.of(event));
+
+        when(eventMapper.toEvent(event)).thenReturn(transferEvent);
+
+        doThrow(new IllegalStateException("Kafka indisponível"))
+                .when(eventPublisher)
+                .publish(transferEvent);
+
+        doThrow(new IllegalStateException("PostgreSQL indisponível"))
+                .when(outboxEventService)
+                .registerFailure(
+                        eq(event.getEventId()),
+                        anyString(),
+                        eq(5)
+                );
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> publisherService.publishPendingEvents()
+        );
+
+        assertEquals(
+                "PostgreSQL indisponível",
+                exception.getMessage()
+        );
+
+        verify(outboxEventService, never())
+                .registerPublished(any());
     }
 
 }

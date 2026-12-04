@@ -150,4 +150,37 @@ class KafkaOutboxEventPublisherTest {
                 OffsetDateTime.now()
         );
     }
+
+    @Test
+    void shouldRestoreInterruptStatusWhenPublicationIsInterrupted()
+            throws Exception {
+
+        TransferRequestedEvent event = createEvent();
+
+        @SuppressWarnings("unchecked")
+        CompletableFuture<SendResult<String, String>> future =
+                mock(CompletableFuture.class);
+
+        when(kafkaTemplate.send(
+                anyString(),
+                anyString(),
+                anyString()
+        )).thenReturn(future);
+
+        when(future.get(10L, TimeUnit.SECONDS))
+                .thenThrow(new InterruptedException("Publicação interrompida"));
+
+        try {
+            IllegalStateException exception = assertThrows(
+                    IllegalStateException.class,
+                    () -> publisher.publish(event)
+            );
+
+            assertTrue(exception.getMessage().contains(event.eventId().toString()));
+            assertTrue(Thread.currentThread().isInterrupted());
+
+        } finally {
+            Thread.interrupted();
+        }
+    }
 }

@@ -16,6 +16,9 @@ public class Transfer {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "source_account_id", nullable = false)
     private Account sourceAccount;
@@ -44,13 +47,16 @@ public class Transfer {
     public Transfer(
             Account sourceAccount,
             Account destinationAccount,
-            BigDecimal amount
+            BigDecimal amount,
+            String idempotencyKey
     ) {
         validate(sourceAccount, destinationAccount, amount);
+        validateIdempotencyKey(idempotencyKey);
 
         this.sourceAccount = sourceAccount;
         this.destinationAccount = destinationAccount;
         this.amount = amount;
+        this.idempotencyKey = idempotencyKey;
         this.status = TransferStatus.PENDING;
         this.createdAt = OffsetDateTime.now();
         this.updatedAt = this.createdAt;
@@ -85,6 +91,20 @@ public class Transfer {
         if (amount.scale() > 2) {
             throw new IllegalArgumentException(
                     "Transfer amount must have at most two decimal places"
+            );
+        }
+    }
+
+    private void validateIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Idempotency key is required"
+            );
+        }
+
+        if (idempotencyKey.length() > 100) {
+            throw new IllegalArgumentException(
+                    "Idempotency key must have at most 100 characters"
             );
         }
     }
@@ -148,5 +168,9 @@ public class Transfer {
 
     public OffsetDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 }

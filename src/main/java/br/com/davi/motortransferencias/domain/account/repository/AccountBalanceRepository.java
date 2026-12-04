@@ -1,5 +1,6 @@
-package br.com.davi.motortransferencias.domain.account;
+package br.com.davi.motortransferencias.domain.account.repository;
 
+import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
 import org.springframework.data.jpa.repository.JpaRepository;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;

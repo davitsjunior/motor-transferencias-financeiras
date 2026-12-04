@@ -1,10 +1,13 @@
 
 package br.com.davi.motortransferencias.domain.transfer;
 
-import br.com.davi.motortransferencias.domain.account.Account;
-import br.com.davi.motortransferencias.domain.account.AccountBalanceService;
-import br.com.davi.motortransferencias.domain.account.AccountRepository;
+import br.com.davi.motortransferencias.domain.account.entity.Account;
+import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
+import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
 import br.com.davi.motortransferencias.domain.account.AccountStatus;
+import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
+import br.com.davi.motortransferencias.domain.transfer.service.TransferService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

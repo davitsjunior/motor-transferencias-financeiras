@@ -1,6 +1,7 @@
 
-package br.com.davi.motortransferencias.domain.account;
+package br.com.davi.motortransferencias.domain.account.entity;
 
+import br.com.davi.motortransferencias.domain.account.AccountStatus;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 

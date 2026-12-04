@@ -1,10 +1,12 @@
-package br.com.davi.motortransferencias.domain.account;
+package br.com.davi.motortransferencias.domain.account.service;
 
+import br.com.davi.motortransferencias.domain.account.AccountStatus;
+import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
+import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.OffsetDateTime;
 
 @Service
 public class AccountBalanceService {

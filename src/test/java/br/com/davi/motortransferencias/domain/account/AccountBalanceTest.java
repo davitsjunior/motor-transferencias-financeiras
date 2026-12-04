@@ -1,5 +1,7 @@
 package br.com.davi.motortransferencias.domain.account;
 
+import br.com.davi.motortransferencias.domain.account.entity.Account;
+import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

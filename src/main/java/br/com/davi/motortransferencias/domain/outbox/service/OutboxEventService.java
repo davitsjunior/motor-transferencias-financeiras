@@ -87,4 +87,20 @@ public class OutboxEventService {
 
         event.registerFailure(error, maxAttempts, nextAttemptAt);
     }
+
+    @Transactional
+    public void registerPublished(UUID eventId) {
+
+        if (eventId == null) {
+            throw new IllegalArgumentException("Event ID is required");
+        }
+
+        OutboxEvent event = outboxEventRepository
+                .findByEventIdForUpdate(eventId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Outbox event not found: " + eventId
+                ));
+
+        event.markAsPublished();
+    }
 }

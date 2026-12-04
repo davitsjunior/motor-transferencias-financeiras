@@ -4,6 +4,7 @@ package br.com.davi.motortransferencias.domain.outbox;
 import br.com.davi.motortransferencias.domain.outbox.entity.OutboxEvent;
 import br.com.davi.motortransferencias.domain.outbox.repository.OutboxEventRepository;
 import br.com.davi.motortransferencias.domain.outbox.service.OutboxEventService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +53,11 @@ class OutboxEventConcurrencyTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @BeforeEach
+    void cleanDatabase() {
+        outboxEventRepository.deleteAll();
+    }
 
     @Test
     void shouldSkipEventsLockedByAnotherTransaction() throws Exception {

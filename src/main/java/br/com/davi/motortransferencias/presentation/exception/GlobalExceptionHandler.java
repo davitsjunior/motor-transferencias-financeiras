@@ -3,6 +3,7 @@ package br.com.davi.motortransferencias.presentation.exception;
 import br.com.davi.motortransferencias.domain.account.exception.AccountAlreadyExistsException;
 import br.com.davi.motortransferencias.domain.account.exception.AccountBalanceNotFoundException;
 import br.com.davi.motortransferencias.domain.account.exception.AccountNotFoundException;
+import br.com.davi.motortransferencias.domain.transfer.exception.IdempotencyConflictException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -53,6 +54,18 @@ public class GlobalExceptionHandler {
     ) {
         return buildResponse(
                 HttpStatus.NOT_FOUND,
+                exception.getMessage(),
+                request
+        );
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdempotencyConflict(
+            IdempotencyConflictException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.CONFLICT,
                 exception.getMessage(),
                 request
         );

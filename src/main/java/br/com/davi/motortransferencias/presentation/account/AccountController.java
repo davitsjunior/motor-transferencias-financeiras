@@ -7,6 +7,7 @@ import br.com.davi.motortransferencias.domain.account.service.AccountService;
 import br.com.davi.motortransferencias.presentation.account.dto.AccountBalanceResponse;
 import br.com.davi.motortransferencias.presentation.account.dto.AccountResponse;
 import br.com.davi.motortransferencias.presentation.account.dto.CreateAccountRequest;
+import br.com.davi.motortransferencias.presentation.account.dto.DepositRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -59,5 +60,15 @@ public class AccountController {
         AccountBalance balance = accountBalanceService.getBalance(id);
 
         return ResponseEntity.ok(AccountBalanceResponse.from(balance));
+    }
+
+    @PostMapping("/{id}/deposits")
+    public ResponseEntity<Void> deposit(
+            @PathVariable Long id,
+            @Valid @RequestBody DepositRequest request
+    ) {
+        accountBalanceService.deposit(id, request.amount());
+
+        return ResponseEntity.noContent().build();
     }
 }

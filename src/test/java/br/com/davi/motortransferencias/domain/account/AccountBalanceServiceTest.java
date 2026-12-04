@@ -147,4 +147,120 @@ class AccountBalanceServiceTest {
 
         verifyNoInteractions(accountBalanceRepository);
     }
+
+    @Test
+    void shouldDepositAmountSuccessfully() {
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(1L))
+                .thenReturn(Optional.of(balance));
+
+        accountBalanceService.deposit(1L, new BigDecimal("500.00"));
+
+        assertEquals(
+                0,
+                new BigDecimal("1500.00").compareTo(balance.getAvailableBalance())
+        );
+
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(balance.getReservedBalance())
+        );
+
+        verify(accountBalanceRepository).findByAccountIdForUpdate(1L);
+    }
+
+    @Test
+    void shouldRejectInvalidDepositAmount() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.deposit(1L, BigDecimal.ZERO)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.deposit(1L, new BigDecimal("-100.00"))
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.deposit(1L, null)
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldRejectInvalidAccountIdForDeposit() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.deposit(0L, new BigDecimal("100.00"))
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.deposit(null, new BigDecimal("100.00"))
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldRejectDepositWhenBalanceDoesNotExist() {
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(999L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                AccountBalanceNotFoundException.class,
+                () -> accountBalanceService.deposit(999L, new BigDecimal("100.00"))
+        );
+
+        verify(accountBalanceRepository).findByAccountIdForUpdate(999L);
+    }
+
+    @Test
+    void shouldRejectDepositWhenAccountIsBlocked() {
+
+        Account blockedAccount = mock(Account.class);
+
+        when(blockedAccount.getStatus()).thenReturn(AccountStatus.BLOCKED);
+
+        AccountBalance blockedBalance = mock(AccountBalance.class);
+
+        when(blockedBalance.getAccount()).thenReturn(blockedAccount);
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(1L))
+                .thenReturn(Optional.of(blockedBalance));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> accountBalanceService.deposit(1L, new BigDecimal("100.00"))
+        );
+
+        verify(blockedBalance, never()).deposit(any());
+    }
+
+    @Test
+    void shouldRejectDepositWhenAccountIsClosed() {
+
+        Account closedAccount = mock(Account.class);
+
+        when(closedAccount.getStatus()).thenReturn(AccountStatus.CLOSED);
+
+        AccountBalance closedBalance = mock(AccountBalance.class);
+
+        when(closedBalance.getAccount()).thenReturn(closedAccount);
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(1L))
+                .thenReturn(Optional.of(closedBalance));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> accountBalanceService.deposit(1L, new BigDecimal("100.00"))
+        );
+
+        verify(closedBalance, never()).deposit(any());
+    }
 }

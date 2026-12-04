@@ -1,110 +1,117 @@
 
 package br.com.davi.motortransferencias.domain.transfer.service;
 
-import br.com.davi.motortransferencias.domain.account.entity.Account;
-import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
-import br.com.davi.motortransferencias.domain.account.AccountStatus;
-import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.exception.IdempotencyConflictException;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
-import br.com.davi.motortransferencias.domain.outbox.service.OutboxEventService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 
 @Service
 public class TransferService {
 
-    private final AccountRepository accountRepository;
-    private final AccountBalanceService accountBalanceService;
     private final TransferRepository transferRepository;
-    private final OutboxEventService outboxEventService;
-    private final ObjectMapper objectMapper;
+    private final TransferCreationService transferCreationService;
 
     public TransferService(
-            AccountRepository accountRepository,
-            AccountBalanceService accountBalanceService,
             TransferRepository transferRepository,
-            OutboxEventService outboxEventService,
-            ObjectMapper objectMapper
+            TransferCreationService transferCreationService
     ) {
-        this.accountRepository = accountRepository;
-        this.accountBalanceService = accountBalanceService;
         this.transferRepository = transferRepository;
-        this.outboxEventService = outboxEventService;
-        this.objectMapper = objectMapper;
+        this.transferCreationService = transferCreationService;
     }
 
     @Transactional
     public Transfer initiateTransfer(
             Long sourceAccountId,
             Long destinationAccountId,
-            BigDecimal amount
+            BigDecimal amount,
+            String idempotencyKey
     ) {
-        Account sourceAccount = accountRepository.findById(sourceAccountId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Source account not found"));
+        validateIdempotencyKey(idempotencyKey);
 
-        Account destinationAccount = accountRepository.findById(destinationAccountId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Destination account not found"));
+        Transfer existingTransfer = findExistingTransfer(idempotencyKey);
 
-        validateActiveAccount(sourceAccount);
-        validateActiveAccount(destinationAccount);
+        if (existingTransfer != null) {
+            validateSameRequest(
+                    existingTransfer,
+                    sourceAccountId,
+                    destinationAccountId,
+                    amount
+            );
 
-        Transfer transfer = new Transfer(
-                sourceAccount,
-                destinationAccount,
-                amount
-        );
-
-        accountBalanceService.reserve(sourceAccountId, amount);
-
-        Transfer savedTransfer = transferRepository.save(transfer);
-
-        createTransferRequestedEvent(savedTransfer);
-
-        return savedTransfer;
-    }
-
-    private void createTransferRequestedEvent(Transfer transfer) {
-
-        TransferRequestedPayload payload = new TransferRequestedPayload(
-                transfer.getSourceAccount().getId(),
-                transfer.getDestinationAccount().getId(),
-                transfer.getAmount()
-        );
+            return existingTransfer;
+        }
 
         try {
-            String jsonPayload = objectMapper.writeValueAsString(payload);
-
-            outboxEventService.createEvent(
-                    "TRANSFER",
-                    transfer.getId().toString(),
-                    "TRANSFER_REQUESTED",
-                    jsonPayload
+            return transferCreationService.create(
+                    sourceAccountId,
+                    destinationAccountId,
+                    amount,
+                    idempotencyKey
             );
 
-        } catch (JacksonException exception) {
-            throw new IllegalStateException(
-                    "Não foi possível serializar o evento da transferência",
-                    exception
+        } catch (DataIntegrityViolationException exception) {
+
+            // A transação de criação já foi revertida.
+            // Agora consultamos a transferência vencedora.
+            Transfer concurrentTransfer = findExistingTransfer(idempotencyKey);
+
+            if (concurrentTransfer == null) {
+                throw exception;
+            }
+
+            validateSameRequest(
+                    concurrentTransfer,
+                    sourceAccountId,
+                    destinationAccountId,
+                    amount
             );
+
+            return concurrentTransfer;
         }
     }
 
-    private void validateActiveAccount(Account account) {
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new IllegalStateException("Account is not active");
-        }
+    private Transfer findExistingTransfer(String idempotencyKey) {
+        return transferRepository.findByIdempotencyKey(idempotencyKey)
+                .orElse(null);
     }
 
-    private record TransferRequestedPayload(
+    private void validateSameRequest(
+            Transfer existingTransfer,
             Long sourceAccountId,
             Long destinationAccountId,
             BigDecimal amount
-    ) {}
+    ) {
+        boolean sameSourceAccount =
+                existingTransfer.getSourceAccount().getId().equals(sourceAccountId);
+
+        boolean sameDestinationAccount =
+                existingTransfer.getDestinationAccount().getId().equals(destinationAccountId);
+
+        boolean sameAmount =
+                amount != null
+                        && existingTransfer.getAmount().compareTo(amount) == 0;
+
+        if (!sameSourceAccount || !sameDestinationAccount || !sameAmount) {
+            throw new IdempotencyConflictException(
+                    "Idempotency key already exists with different transfer data"
+            );
+        }
+    }
+
+    private void validateIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+
+        if (idempotencyKey.length() > 100) {
+            throw new IllegalArgumentException(
+                    "Idempotency key must have at most 100 characters"
+            );
+        }
+    }
 }

@@ -2,12 +2,10 @@
 package br.com.davi.motortransferencias.domain.transfer;
 
 import br.com.davi.motortransferencias.domain.account.entity.Account;
-import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
-import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
-import br.com.davi.motortransferencias.domain.account.AccountStatus;
-import br.com.davi.motortransferencias.domain.outbox.service.OutboxEventService;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.exception.IdempotencyConflictException;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
+import br.com.davi.motortransferencias.domain.transfer.service.TransferCreationService;
 import br.com.davi.motortransferencias.domain.transfer.service.TransferService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,8 +13,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -27,20 +25,15 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class TransferServiceTest {
 
-    @Mock
-    private AccountRepository accountRepository;
-
-    @Mock
-    private AccountBalanceService accountBalanceService;
+    private static final Long SOURCE_ACCOUNT_ID = 1L;
+    private static final Long DESTINATION_ACCOUNT_ID = 2L;
+    private static final String IDEMPOTENCY_KEY = "transfer-test-001";
 
     @Mock
     private TransferRepository transferRepository;
 
     @Mock
-    private OutboxEventService outboxEventService;
-
-    @Mock
-    private ObjectMapper objectMapper;
+    private TransferCreationService transferCreationService;
 
     @InjectMocks
     private TransferService transferService;
@@ -52,195 +45,276 @@ class TransferServiceTest {
     void setUp() {
         sourceAccount = new Account("300001", "Davi");
         destinationAccount = new Account("300002", "Junior");
+
+        ReflectionTestUtils.setField(sourceAccount, "id", SOURCE_ACCOUNT_ID);
+        ReflectionTestUtils.setField(destinationAccount, "id", DESTINATION_ACCOUNT_ID);
     }
 
     @Test
-    void shouldInitiateTransferSuccessfully() throws Exception {
+    void shouldCreateTransferWhenIdempotencyKeyDoesNotExist() {
         BigDecimal amount = new BigDecimal("250.00");
 
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(sourceAccount));
-
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.of(destinationAccount));
-
-        when(transferRepository.save(any(Transfer.class)))
-                .thenAnswer(invocation -> {
-                    Transfer transfer = invocation.getArgument(0);
-                    ReflectionTestUtils.setField(transfer, "id", 100L);
-
-                    return transfer;
-                });
-
-        when(objectMapper.writeValueAsString(any()))
-                .thenReturn("""
-                    {
-                      "sourceAccountId": 1,
-                      "destinationAccountId": 2,
-                      "amount": 250.00
-                    }
-                    """);
-
-        Transfer result = transferService.initiateTransfer(1L, 2L, amount);
-
-        assertNotNull(result);
-        assertEquals(TransferStatus.PENDING, result.getStatus());
-        assertEquals(0, amount.compareTo(result.getAmount()));
-
-        verify(accountBalanceService).reserve(1L, amount);
-        verify(transferRepository).save(any(Transfer.class));
-
-        verify(outboxEventService).createEvent(
-                eq("TRANSFER"),
-                anyString(),
-                eq("TRANSFER_REQUESTED"),
-                anyString()
+        Transfer createdTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                amount,
+                IDEMPOTENCY_KEY
         );
-    }
 
-    @Test
-    void shouldRejectWhenSourceAccountDoesNotExist() {
-        when(accountRepository.findById(1L))
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
                 .thenReturn(Optional.empty());
 
-        assertThrows(IllegalArgumentException.class, () ->
-                transferService.initiateTransfer(
-                        1L, 2L, new BigDecimal("100.00")
-                )
+        when(transferCreationService.create(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
+        )).thenReturn(createdTransfer);
+
+        Transfer result = transferService.initiateTransfer(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
         );
 
-        verifyNoInteractions(accountBalanceService, transferRepository);
+        assertSame(createdTransfer, result);
+
+        verify(transferRepository).findByIdempotencyKey(IDEMPOTENCY_KEY);
+
+        verify(transferCreationService).create(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
+        );
+
+        verifyNoMoreInteractions(transferRepository, transferCreationService);
     }
 
     @Test
-    void shouldRejectWhenDestinationAccountDoesNotExist() {
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(sourceAccount));
-
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.empty());
-
-        assertThrows(IllegalArgumentException.class, () ->
-                transferService.initiateTransfer(
-                        1L, 2L, new BigDecimal("100.00")
-                )
-        );
-
-        verifyNoInteractions(accountBalanceService, transferRepository);
-    }
-
-    @Test
-    void shouldRejectBlockedSourceAccount() {
-        Account blockedAccount = mock(Account.class);
-
-        when(blockedAccount.getStatus()).thenReturn(AccountStatus.BLOCKED);
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(blockedAccount));
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.of(destinationAccount));
-
-        assertThrows(IllegalStateException.class, () ->
-                transferService.initiateTransfer(
-                        1L, 2L, new BigDecimal("100.00")
-                )
-        );
-
-        verifyNoInteractions(accountBalanceService, transferRepository);
-    }
-
-    @Test
-    void shouldRejectClosedDestinationAccount() {
-        Account closedAccount = mock(Account.class);
-
-        when(closedAccount.getStatus()).thenReturn(AccountStatus.CLOSED);
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(sourceAccount));
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.of(closedAccount));
-
-        assertThrows(IllegalStateException.class, () ->
-                transferService.initiateTransfer(
-                        1L, 2L, new BigDecimal("100.00")
-                )
-        );
-
-        verifyNoInteractions(accountBalanceService, transferRepository);
-    }
-
-    @Test
-    void shouldNotSaveTransferWhenReservationFails() {
-        BigDecimal amount = new BigDecimal("500.00");
-
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(sourceAccount));
-
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.of(destinationAccount));
-
-        doThrow(new IllegalArgumentException("Insufficient available balance"))
-                .when(accountBalanceService).reserve(1L, amount);
-
-        assertThrows(IllegalArgumentException.class, () ->
-                transferService.initiateTransfer(1L, 2L, amount)
-        );
-
-        verify(transferRepository, never()).save(any(Transfer.class));
-    }
-
-    @Test
-    void shouldNotSaveTransferWhenAmountIsInvalid() {
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(sourceAccount));
-
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.of(destinationAccount));
-
-        assertThrows(IllegalArgumentException.class, () ->
-                transferService.initiateTransfer(
-                        1L, 2L, BigDecimal.ZERO
-                )
-        );
-
-        verifyNoInteractions(accountBalanceService, transferRepository);
-    }
-
-
-    @Test
-    void shouldPropagateExceptionWhenOutboxCreationFails() throws Exception {
+    void shouldReturnExistingTransferWhenSameIdempotencyKeyAndSameData() {
         BigDecimal amount = new BigDecimal("250.00");
 
-        when(accountRepository.findById(1L))
-                .thenReturn(Optional.of(sourceAccount));
-
-        when(accountRepository.findById(2L))
-                .thenReturn(Optional.of(destinationAccount));
-
-        when(transferRepository.save(any(Transfer.class)))
-                .thenAnswer(invocation -> {
-                    Transfer transfer = invocation.getArgument(0);
-                    ReflectionTestUtils.setField(transfer, "id", 100L);
-                    return transfer;
-                });
-
-        when(objectMapper.writeValueAsString(any()))
-                .thenReturn("{\"sourceAccountId\":1}");
-
-        doThrow(new IllegalStateException("Database unavailable"))
-                .when(outboxEventService)
-                .createEvent(anyString(), anyString(), anyString(), anyString());
-
-        assertThrows(IllegalStateException.class, () ->
-                transferService.initiateTransfer(1L, 2L, amount)
+        Transfer existingTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                amount,
+                IDEMPOTENCY_KEY
         );
 
-        verify(accountBalanceService).reserve(1L, amount);
-        verify(transferRepository).save(any(Transfer.class));
-        verify(outboxEventService).createEvent(
-                eq("TRANSFER"),
-                eq("100"),
-                eq("TRANSFER_REQUESTED"),
-                anyString()
+        ReflectionTestUtils.setField(existingTransfer, "id", 100L);
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.of(existingTransfer));
+
+        Transfer result = transferService.initiateTransfer(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
+        );
+
+        assertSame(existingTransfer, result);
+        assertEquals(100L, result.getId());
+
+        verify(transferRepository).findByIdempotencyKey(IDEMPOTENCY_KEY);
+        verifyNoInteractions(transferCreationService);
+    }
+
+    @Test
+    void shouldThrowConflictWhenSameIdempotencyKeyHasDifferentAmount() {
+        BigDecimal originalAmount = new BigDecimal("250.00");
+        BigDecimal differentAmount = new BigDecimal("300.00");
+
+        Transfer existingTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                originalAmount,
+                IDEMPOTENCY_KEY
+        );
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.of(existingTransfer));
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> transferService.initiateTransfer(
+                        SOURCE_ACCOUNT_ID,
+                        DESTINATION_ACCOUNT_ID,
+                        differentAmount,
+                        IDEMPOTENCY_KEY
+                )
+        );
+
+        verify(transferRepository).findByIdempotencyKey(IDEMPOTENCY_KEY);
+        verifyNoInteractions(transferCreationService);
+    }
+
+    @Test
+    void shouldThrowConflictWhenSameIdempotencyKeyHasDifferentSourceAccount() {
+        BigDecimal amount = new BigDecimal("250.00");
+
+        Transfer existingTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                amount,
+                IDEMPOTENCY_KEY
+        );
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.of(existingTransfer));
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> transferService.initiateTransfer(
+                        3L,
+                        DESTINATION_ACCOUNT_ID,
+                        amount,
+                        IDEMPOTENCY_KEY
+                )
+        );
+
+        verify(transferRepository).findByIdempotencyKey(IDEMPOTENCY_KEY);
+        verifyNoInteractions(transferCreationService);
+    }
+
+    @Test
+    void shouldThrowConflictWhenSameIdempotencyKeyHasDifferentDestinationAccount() {
+        BigDecimal amount = new BigDecimal("250.00");
+
+        Transfer existingTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                amount,
+                IDEMPOTENCY_KEY
+        );
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.of(existingTransfer));
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> transferService.initiateTransfer(
+                        SOURCE_ACCOUNT_ID,
+                        3L,
+                        amount,
+                        IDEMPOTENCY_KEY
+                )
+        );
+
+        verify(transferRepository).findByIdempotencyKey(IDEMPOTENCY_KEY);
+        verifyNoInteractions(transferCreationService);
+    }
+
+    @Test
+    void shouldReturnExistingTransferWhenConcurrentRequestWins() {
+        BigDecimal amount = new BigDecimal("250.00");
+
+        Transfer concurrentTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                amount,
+                IDEMPOTENCY_KEY
+        );
+
+        ReflectionTestUtils.setField(concurrentTransfer, "id", 200L);
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(concurrentTransfer));
+
+        when(transferCreationService.create(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
+        )).thenThrow(new DataIntegrityViolationException("Unique constraint violation"));
+
+        Transfer result = transferService.initiateTransfer(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
+        );
+
+        assertSame(concurrentTransfer, result);
+        assertEquals(200L, result.getId());
+
+        verify(transferRepository, times(2))
+                .findByIdempotencyKey(IDEMPOTENCY_KEY);
+
+        verify(transferCreationService).create(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
         );
     }
 
+    @Test
+    void shouldThrowConflictWhenConcurrentRequestUsesSameKeyWithDifferentData() {
+        BigDecimal requestedAmount = new BigDecimal("300.00");
+        BigDecimal concurrentAmount = new BigDecimal("250.00");
+
+        Transfer concurrentTransfer = new Transfer(
+                sourceAccount,
+                destinationAccount,
+                concurrentAmount,
+                IDEMPOTENCY_KEY
+        );
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(concurrentTransfer));
+
+        when(transferCreationService.create(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                requestedAmount,
+                IDEMPOTENCY_KEY
+        )).thenThrow(new DataIntegrityViolationException("Unique constraint violation"));
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> transferService.initiateTransfer(
+                        SOURCE_ACCOUNT_ID,
+                        DESTINATION_ACCOUNT_ID,
+                        requestedAmount,
+                        IDEMPOTENCY_KEY
+                )
+        );
+
+        verify(transferRepository, times(2))
+                .findByIdempotencyKey(IDEMPOTENCY_KEY);
+    }
+
+    @Test
+    void shouldPropagateDataIntegrityViolationWhenNoConcurrentTransferExists() {
+        BigDecimal amount = new BigDecimal("250.00");
+
+        when(transferRepository.findByIdempotencyKey(IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.empty());
+
+        when(transferCreationService.create(
+                SOURCE_ACCOUNT_ID,
+                DESTINATION_ACCOUNT_ID,
+                amount,
+                IDEMPOTENCY_KEY
+        )).thenThrow(new DataIntegrityViolationException("Another integrity violation"));
+
+        assertThrows(
+                DataIntegrityViolationException.class,
+                () -> transferService.initiateTransfer(
+                        SOURCE_ACCOUNT_ID,
+                        DESTINATION_ACCOUNT_ID,
+                        amount,
+                        IDEMPOTENCY_KEY
+                )
+        );
+
+        verify(transferRepository, times(2))
+                .findByIdempotencyKey(IDEMPOTENCY_KEY);
+    }
 }

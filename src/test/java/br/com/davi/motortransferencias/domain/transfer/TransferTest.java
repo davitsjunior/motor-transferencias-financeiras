@@ -5,12 +5,15 @@ import br.com.davi.motortransferencias.domain.account.entity.Account;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class TransferTest {
+
+    private static final String IDEMPOTENCY_KEY = "transfer-test-001";
 
     private Account sourceAccount;
     private Account destinationAccount;
@@ -23,14 +26,11 @@ class TransferTest {
 
     @Test
     void shouldCreateTransferWithPendingStatus() {
-        Transfer transfer = new Transfer(
-                sourceAccount,
-                destinationAccount,
-                new BigDecimal("100.00")
-        );
+        Transfer transfer = createTransfer();
 
         assertEquals(TransferStatus.PENDING, transfer.getStatus());
         assertEquals(0, new BigDecimal("100.00").compareTo(transfer.getAmount()));
+        assertEquals(IDEMPOTENCY_KEY, transfer.getIdempotencyKey());
         assertNotNull(transfer.getCreatedAt());
         assertNotNull(transfer.getUpdatedAt());
     }
@@ -38,14 +38,24 @@ class TransferTest {
     @Test
     void shouldRejectNullSourceAccount() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(null, destinationAccount, new BigDecimal("100.00"))
+                new Transfer(
+                        null,
+                        destinationAccount,
+                        new BigDecimal("100.00"),
+                        IDEMPOTENCY_KEY
+                )
         );
     }
 
     @Test
     void shouldRejectNullDestinationAccount() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(sourceAccount, null, new BigDecimal("100.00"))
+                new Transfer(
+                        sourceAccount,
+                        null,
+                        new BigDecimal("100.00"),
+                        IDEMPOTENCY_KEY
+                )
         );
     }
 
@@ -54,7 +64,12 @@ class TransferTest {
         Account account = new Account("100003", "João");
 
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(account, account, new BigDecimal("100.00"))
+                new Transfer(
+                        account,
+                        account,
+                        new BigDecimal("100.00"),
+                        IDEMPOTENCY_KEY
+                )
         );
     }
 
@@ -63,36 +78,102 @@ class TransferTest {
         Account source = new Account("100003", "João");
         Account destination = new Account("100004", "Maria");
 
-        // Simula duas referências à mesma conta persistida.
-        // O ID será preenchido pelo JPA em produção.
-        // Para este cenário, precisamos de uma forma controlada de atribuí-lo.
+        ReflectionTestUtils.setField(source, "id", 10L);
+        ReflectionTestUtils.setField(destination, "id", 10L);
+
+        assertThrows(IllegalArgumentException.class, () ->
+                new Transfer(
+                        source,
+                        destination,
+                        new BigDecimal("100.00"),
+                        IDEMPOTENCY_KEY
+                )
+        );
     }
 
     @Test
     void shouldRejectNullAmount() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(sourceAccount, destinationAccount, null)
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        null,
+                        IDEMPOTENCY_KEY
+                )
         );
     }
 
     @Test
     void shouldRejectZeroAmount() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(sourceAccount, destinationAccount, BigDecimal.ZERO)
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        BigDecimal.ZERO,
+                        IDEMPOTENCY_KEY
+                )
         );
     }
 
     @Test
     void shouldRejectNegativeAmount() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(sourceAccount, destinationAccount, new BigDecimal("-10.00"))
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        new BigDecimal("-10.00"),
+                        IDEMPOTENCY_KEY
+                )
         );
     }
 
     @Test
     void shouldRejectAmountWithMoreThanTwoDecimalPlaces() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Transfer(sourceAccount, destinationAccount, new BigDecimal("10.999"))
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        new BigDecimal("10.999"),
+                        IDEMPOTENCY_KEY
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectNullIdempotencyKey() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        new BigDecimal("100.00"),
+                        null
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectBlankIdempotencyKey() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        new BigDecimal("100.00"),
+                        "   "
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectIdempotencyKeyLongerThan100Characters() {
+        String longKey = "a".repeat(101);
+
+        assertThrows(IllegalArgumentException.class, () ->
+                new Transfer(
+                        sourceAccount,
+                        destinationAccount,
+                        new BigDecimal("100.00"),
+                        longKey
+                )
         );
     }
 
@@ -154,7 +235,8 @@ class TransferTest {
         return new Transfer(
                 sourceAccount,
                 destinationAccount,
-                new BigDecimal("100.00")
+                new BigDecimal("100.00"),
+                IDEMPOTENCY_KEY
         );
     }
 }

@@ -60,10 +60,13 @@ class TransferRepositoryIntegrationTest {
                 new Account("200002", "Junior")
         );
 
+        String idempotencyKey = "repository-test-001";
+
         Transfer transfer = new Transfer(
                 source,
                 destination,
-                new BigDecimal("250.00")
+                new BigDecimal("250.00"),
+                idempotencyKey
         );
 
         Transfer saved = transferRepository.saveAndFlush(transfer);
@@ -76,6 +79,7 @@ class TransferRepositoryIntegrationTest {
                 new BigDecimal("250.00").compareTo(saved.getAmount())
         );
 
+        assertEquals(idempotencyKey, saved.getIdempotencyKey());
         assertEquals(source.getId(), saved.getSourceAccount().getId());
         assertEquals(destination.getId(), saved.getDestinationAccount().getId());
     }
@@ -90,8 +94,15 @@ class TransferRepositoryIntegrationTest {
                 new Account("200004", "Pedro")
         );
 
+        String idempotencyKey = "repository-test-002";
+
         Transfer transfer = transferRepository.saveAndFlush(
-                new Transfer(source, destination, new BigDecimal("100.00"))
+                new Transfer(
+                        source,
+                        destination,
+                        new BigDecimal("100.00"),
+                        idempotencyKey
+                )
         );
 
         Transfer found = transferRepository.findById(transfer.getId())
@@ -99,5 +110,6 @@ class TransferRepositoryIntegrationTest {
 
         assertEquals(transfer.getId(), found.getId());
         assertEquals(TransferStatus.PENDING, found.getStatus());
+        assertEquals(idempotencyKey, found.getIdempotencyKey());
     }
 }

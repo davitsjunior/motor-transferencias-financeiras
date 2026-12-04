@@ -46,6 +46,29 @@ public class AccountBalanceService {
         balance.reserve(amount);
     }
 
+    @Transactional
+    public void deposit(Long accountId, BigDecimal amount) {
+
+        if (accountId == null || accountId <= 0) {
+            throw new IllegalArgumentException("Account ID must be positive");
+        }
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Deposit amount must be positive");
+        }
+
+        AccountBalance balance = accountBalanceRepository
+                .findByAccountIdForUpdate(accountId)
+                .orElseThrow(() ->
+                        new AccountBalanceNotFoundException(accountId));
+
+        if (balance.getAccount().getStatus() != AccountStatus.ACTIVE) {
+            throw new IllegalStateException("Account is not active");
+        }
+
+        balance.deposit(amount);
+    }
+
     @Transactional(readOnly = true)
     public AccountBalance getBalance(Long accountId) {
 

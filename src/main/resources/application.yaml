@@ -1,17 +1,24 @@
 spring:
   application:
     name: motor-transferencias-financeiras
-    datasource:
-      hikari:
-        maximum-pool-size: 5
-        minimum-idle: 2
-        connection-timeout: 5000
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 10
 
   datasource:
     url: jdbc:postgresql://localhost:5432/motor_transferencias
     username: motor_app
     password: motor_dev_123
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+      connection-timeout: 5000
 
   jpa:
     hibernate:
@@ -20,3 +27,13 @@ spring:
 
   flyway:
     enabled: true
+
+app:
+  outbox:
+    publisher:
+      topic: transfer.requested
+      batch-size: 10
+      lock-duration-seconds: 60
+      max-attempts: 5
+      send-timeout-seconds: 10
+      fixed-delay-ms: 5000

@@ -1,8 +1,10 @@
 
 package br.com.davi.motortransferencias.domain.transfer;
 
-import br.com.davi.motortransferencias.domain.account.Account;
-import br.com.davi.motortransferencias.domain.account.AccountRepository;
+import br.com.davi.motortransferencias.domain.account.entity.Account;
+import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
+import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

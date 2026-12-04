@@ -266,4 +266,40 @@ class OutboxEventServiceIntegrationTest {
         assertNull(persistedEvent.getLockedUntil());
         assertNull(persistedEvent.getPublishedAt());
     }
+
+    @Test
+    void shouldPersistPublishedEventSuccessfully() {
+
+        OutboxEvent event = new OutboxEvent(
+                "TRANSFER",
+                "301",
+                "TRANSFER_REQUESTED",
+                "{\"transferId\":301}"
+        );
+
+        OutboxEvent savedEvent = outboxEventRepository.saveAndFlush(event);
+
+        List<OutboxEvent> claimedEvents =
+                outboxEventService.claimPendingEvents(1, 60);
+
+        assertEquals(1, claimedEvents.size());
+        assertEquals(
+                OutboxEventStatus.PROCESSING,
+                claimedEvents.getFirst().getStatus()
+        );
+
+        outboxEventService.registerPublished(savedEvent.getEventId());
+
+        OutboxEvent publishedEvent = outboxEventRepository
+                .findByEventId(savedEvent.getEventId())
+                .orElseThrow();
+
+        assertEquals(
+                OutboxEventStatus.PUBLISHED,
+                publishedEvent.getStatus()
+        );
+
+        assertNotNull(publishedEvent.getPublishedAt());
+        assertNull(publishedEvent.getLockedUntil());
+    }
 }

@@ -203,4 +203,37 @@ class OutboxEventServiceTest {
         verify(retryPolicy, never()).calculateNextAttemptAt(anyInt());
     }
 
+    @Test
+    void shouldRegisterPublishedEventSuccessfully() {
+
+        UUID eventId = UUID.randomUUID();
+
+        OutboxEvent event = new OutboxEvent(
+                "TRANSFER",
+                "301",
+                "TRANSFER_REQUESTED",
+                "{\"transferId\":301}"
+        );
+
+        event.markAsProcessing(
+                OffsetDateTime.now().plusSeconds(60)
+        );
+
+        when(outboxEventRepository.findByEventIdForUpdate(eventId))
+                .thenReturn(Optional.of(event));
+
+        outboxEventService.registerPublished(eventId);
+
+        assertEquals(
+                OutboxEventStatus.PUBLISHED,
+                event.getStatus()
+        );
+
+        assertNotNull(event.getPublishedAt());
+        assertNull(event.getLockedUntil());
+
+        verify(outboxEventRepository)
+                .findByEventIdForUpdate(eventId);
+    }
+
 }

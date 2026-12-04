@@ -1,4 +1,4 @@
-package br.com.davi.motortransferencias.domain.account;
+package br.com.davi.motortransferencias.domain.account.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

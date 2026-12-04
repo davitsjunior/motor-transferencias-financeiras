@@ -1,7 +1,8 @@
 
-package br.com.davi.motortransferencias.domain.transfer;
+package br.com.davi.motortransferencias.domain.transfer.entity;
 
-import br.com.davi.motortransferencias.domain.account.Account;
+import br.com.davi.motortransferencias.domain.account.entity.Account;
+import br.com.davi.motortransferencias.domain.transfer.TransferStatus;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;

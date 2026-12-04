@@ -1,10 +1,12 @@
 
-package br.com.davi.motortransferencias.domain.transfer;
+package br.com.davi.motortransferencias.domain.transfer.service;
 
-import br.com.davi.motortransferencias.domain.account.Account;
-import br.com.davi.motortransferencias.domain.account.AccountRepository;
+import br.com.davi.motortransferencias.domain.account.entity.Account;
+import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
 import br.com.davi.motortransferencias.domain.account.AccountStatus;
-import br.com.davi.motortransferencias.domain.account.AccountBalanceService;
+import br.com.davi.motortransferencias.domain.account.service.AccountBalanceService;
+import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

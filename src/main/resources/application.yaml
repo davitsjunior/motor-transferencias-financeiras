@@ -33,7 +33,7 @@ app:
     publisher:
       topic: transfer.requested
       batch-size: 10
-      lock-duration-seconds: 60
+      lock-duration-seconds: 150
       max-attempts: 5
       send-timeout-seconds: 10
       fixed-delay-ms: 5000

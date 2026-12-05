@@ -26,7 +26,7 @@ class MotorTransferenciasFinanceirasApplicationTests {
 		assertEquals(10L, outboxPublisherProperties.sendTimeoutSeconds());
 
 		assertEquals(
-				60L,
+				150,
 				outboxPublisherProperties.lockDurationSeconds()
 		);
 

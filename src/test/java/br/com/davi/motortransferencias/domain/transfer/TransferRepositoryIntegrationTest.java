@@ -112,4 +112,36 @@ class TransferRepositoryIntegrationTest {
         assertEquals(TransferStatus.PENDING, found.getStatus());
         assertEquals(idempotencyKey, found.getIdempotencyKey());
     }
+
+    @Test
+    void shouldFindTransferByIdForUpdate() {
+        Account source = accountRepository.save(
+                new Account("200005", "Origem")
+        );
+
+        Account destination = accountRepository.save(
+                new Account("200006", "Destino")
+        );
+
+        Transfer transfer = transferRepository.saveAndFlush(
+                new Transfer(
+                        source,
+                        destination,
+                        new BigDecimal("150.00"),
+                        "repository-test-003"
+                )
+        );
+
+        Transfer found = transferRepository
+                .findByIdForUpdate(transfer.getId())
+                .orElseThrow();
+
+        assertNotNull(found.getId());
+        assertEquals(transfer.getId(), found.getId());
+        assertEquals(TransferStatus.PENDING, found.getStatus());
+        assertEquals(
+                0,
+                new BigDecimal("150.00").compareTo(found.getAmount())
+        );
+    }
 }

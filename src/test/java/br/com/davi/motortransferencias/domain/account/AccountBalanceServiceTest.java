@@ -263,4 +263,110 @@ class AccountBalanceServiceTest {
 
         verify(closedBalance, never()).deposit(any());
     }
+
+    @Test
+    void shouldConsumeReservationSuccessfully() {
+
+        balance.reserve(new BigDecimal("300.00"));
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(1L))
+                .thenReturn(Optional.of(balance));
+
+        accountBalanceService.consumeReservation(
+                1L,
+                new BigDecimal("300.00")
+        );
+
+        assertEquals(
+                0,
+                new BigDecimal("700.00").compareTo(balance.getAvailableBalance())
+        );
+
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(balance.getReservedBalance())
+        );
+
+        verify(accountBalanceRepository).findByAccountIdForUpdate(1L);
+    }
+
+    @Test
+    void shouldRejectInvalidAccountIdForReservationConsumption() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.consumeReservation(
+                        0L, new BigDecimal("100.00"))
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.consumeReservation(
+                        null, new BigDecimal("100.00"))
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldRejectInvalidReservationConsumptionAmount() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.consumeReservation(1L, BigDecimal.ZERO)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.consumeReservation(
+                        1L, new BigDecimal("-10.00"))
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.consumeReservation(1L, null)
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldRejectReservationConsumptionWhenBalanceDoesNotExist() {
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(999L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                AccountBalanceNotFoundException.class,
+                () -> accountBalanceService.consumeReservation(
+                        999L, new BigDecimal("100.00"))
+        );
+
+        verify(accountBalanceRepository).findByAccountIdForUpdate(999L);
+    }
+
+    @Test
+    void shouldRejectReservationConsumptionWhenReservedBalanceIsInsufficient() {
+
+        balance.reserve(new BigDecimal("50.00"));
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(1L))
+                .thenReturn(Optional.of(balance));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.consumeReservation(
+                        1L, new BigDecimal("60.00"))
+        );
+
+        assertEquals(
+                0,
+                new BigDecimal("950.00").compareTo(balance.getAvailableBalance())
+        );
+
+        assertEquals(
+                0,
+                new BigDecimal("50.00").compareTo(balance.getReservedBalance())
+        );
+    }
 }

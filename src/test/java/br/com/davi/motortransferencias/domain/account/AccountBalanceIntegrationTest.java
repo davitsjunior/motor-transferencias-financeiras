@@ -15,8 +15,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -102,5 +104,72 @@ class AccountBalanceIntegrationTest {
                 new BigDecimal("300.00")
                         .compareTo(updatedBalance.getReservedBalance())
         );
+    }
+
+    @Test
+    void shouldConsumeReservationAndPersistBalanceSuccessfully() {
+        Account account = accountRepository.save(
+                new Account("789012", "Davi")
+        );
+
+        AccountBalance balance = new AccountBalance(account);
+        balance.deposit(new BigDecimal("1000.00"));
+
+        accountBalanceRepository.save(balance);
+
+        accountBalanceService.reserve(
+                account.getId(),
+                new BigDecimal("300.00")
+        );
+
+        accountBalanceService.consumeReservation(
+                account.getId(),
+                new BigDecimal("300.00")
+        );
+
+        AccountBalance updatedBalance = accountBalanceRepository
+                .findById(account.getId())
+                .orElseThrow();
+
+        assertEquals(
+                0,
+                new BigDecimal("700.00")
+                        .compareTo(updatedBalance.getAvailableBalance())
+        );
+
+        assertEquals(
+                0,
+                BigDecimal.ZERO
+                        .compareTo(updatedBalance.getReservedBalance())
+        );
+    }
+
+    @Test
+    @Transactional
+    void shouldFindAndLockBalancesOrderedByAccountId() {
+        Account account1 = accountRepository.save(
+                new Account("111111", "Conta 1")
+        );
+
+        Account account2 = accountRepository.save(
+                new Account("222222", "Conta 2")
+        );
+
+        AccountBalance balance1 = new AccountBalance(account1);
+        balance1.deposit(new BigDecimal("100.00"));
+        accountBalanceRepository.save(balance1);
+
+        AccountBalance balance2 = new AccountBalance(account2);
+        balance2.deposit(new BigDecimal("200.00"));
+        accountBalanceRepository.save(balance2);
+
+        List<AccountBalance> balances =
+                accountBalanceRepository.findAllByAccountIdsForUpdate(
+                        List.of(account2.getId(), account1.getId())
+                );
+
+        assertEquals(2, balances.size());
+        assertEquals(account1.getId(), balances.get(0).getAccount().getId());
+        assertEquals(account2.getId(), balances.get(1).getAccount().getId());
     }
 }

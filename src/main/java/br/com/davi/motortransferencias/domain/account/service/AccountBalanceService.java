@@ -47,6 +47,27 @@ public class AccountBalanceService {
     }
 
     @Transactional
+    public void consumeReservation(Long accountId, BigDecimal amount) {
+
+        if (accountId == null || accountId <= 0) {
+            throw new IllegalArgumentException("Account ID must be positive");
+        }
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Consumption amount must be positive"
+            );
+        }
+
+        AccountBalance balance = accountBalanceRepository
+                .findByAccountIdForUpdate(accountId)
+                .orElseThrow(() ->
+                        new AccountBalanceNotFoundException(accountId));
+
+        balance.consumeReservation(amount);
+    }
+
+    @Transactional
     public void deposit(Long accountId, BigDecimal amount) {
 
         if (accountId == null || accountId <= 0) {

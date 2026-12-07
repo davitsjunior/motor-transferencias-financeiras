@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface AccountBalanceRepository
@@ -20,5 +22,16 @@ public interface AccountBalanceRepository
     """)
     Optional<AccountBalance> findByAccountIdForUpdate(
             @Param("accountId") Long accountId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT balance
+    FROM AccountBalance balance
+    WHERE balance.account.id IN :accountIds
+    ORDER BY balance.account.id
+    """)
+    List<AccountBalance> findAllByAccountIdsForUpdate(
+            @Param("accountIds") Collection<Long> accountIds
     );
 }

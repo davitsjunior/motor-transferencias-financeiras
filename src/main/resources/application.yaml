@@ -1,14 +1,26 @@
+
 spring:
   application:
     name: motor-transferencias-financeiras
 
   kafka:
     bootstrap-servers: localhost:9092
+
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
       retries: 10
+
+    consumer:
+      group-id: transfer-settlement-group
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    listener:
+      ack-mode: manual_immediate
 
   datasource:
     url: jdbc:postgresql://localhost:5432/motor_transferencias
@@ -29,6 +41,13 @@ spring:
     enabled: true
 
 app:
+  kafka:
+    retry:
+      interval-ms: 2000
+      max-attempts: 3
+    dlt:
+      topic: transfer.requested.dlt
+
   outbox:
     publisher:
       topic: transfer.requested

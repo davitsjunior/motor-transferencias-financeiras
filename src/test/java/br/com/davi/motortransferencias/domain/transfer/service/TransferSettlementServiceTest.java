@@ -108,7 +108,7 @@ class TransferSettlementServiceTest {
                         .compareTo(new BigDecimal("100.00"))
         );
 
-        verify(processedEventService).isProcessed(EVENT_ID);
+        verify(processedEventService, times(2)).isProcessed(EVENT_ID);
         verify(transferRepository).findByIdForUpdate(10L);
         verify(accountBalanceRepository).findByAccountIdForUpdate(1L);
         verify(accountBalanceRepository).findByAccountIdForUpdate(2L);
@@ -318,5 +318,41 @@ class TransferSettlementServiceTest {
         assertEquals(TransferStatus.COMPLETED, transfer.getStatus());
 
         verify(processedEventService).register(EVENT_ID, EVENT_TYPE);
+    }
+
+    @Test
+    void shouldNotSettleTransferWhenEventIsProcessedAfterAcquiringLock() {
+        Account source = new Account("1001", "Conta Origem");
+        Account destination = new Account("1002", "Conta Destino");
+
+        ReflectionTestUtils.setField(source, "id", 1L);
+        ReflectionTestUtils.setField(destination, "id", 2L);
+
+        Transfer transfer = new Transfer(
+                source,
+                destination,
+                new BigDecimal("100.00"),
+                "idempotency-123"
+        );
+
+        ReflectionTestUtils.setField(transfer, "id", 10L);
+
+        when(processedEventService.isProcessed(EVENT_ID))
+                .thenReturn(false, true);
+
+        when(transferRepository.findByIdForUpdate(10L))
+                .thenReturn(Optional.of(transfer));
+
+        transferSettlementService.settle(10L, EVENT_ID, EVENT_TYPE);
+
+        assertEquals(TransferStatus.PENDING, transfer.getStatus());
+
+        verify(processedEventService, times(2)).isProcessed(EVENT_ID);
+        verify(transferRepository).findByIdForUpdate(10L);
+
+        verifyNoInteractions(accountBalanceRepository, ledgerService);
+
+        verify(processedEventService, never())
+                .register(any(), anyString());
     }
 }

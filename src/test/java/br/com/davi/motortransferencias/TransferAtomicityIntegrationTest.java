@@ -5,6 +5,7 @@ import br.com.davi.motortransferencias.domain.account.entity.Account;
 import br.com.davi.motortransferencias.domain.account.entity.AccountBalance;
 import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceRepository;
 import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
+import br.com.davi.motortransferencias.domain.ledger.repository.LedgerEntryRepository;
 import br.com.davi.motortransferencias.domain.outbox.entity.OutboxEvent;
 import br.com.davi.motortransferencias.domain.outbox.repository.OutboxEventRepository;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
@@ -46,6 +47,9 @@ class TransferAtomicityIntegrationTest {
     @Autowired
     private TransferRepository transferRepository;
 
+    @Autowired
+    private LedgerEntryRepository ledgerEntryRepository;
+
     @MockitoSpyBean
     private OutboxEventRepository outboxEventRepository;
 
@@ -55,6 +59,7 @@ class TransferAtomicityIntegrationTest {
     @BeforeEach
     void cleanDatabase() {
         outboxEventRepository.deleteAll();
+        ledgerEntryRepository.deleteAll();
         transferRepository.deleteAll();
         accountBalanceRepository.deleteAll();
         accountRepository.deleteAll();

@@ -66,6 +66,10 @@ public class TransferSettlementService {
                         "Transfer not found: " + transferId
                 ));
 
+        if (processedEventService.isProcessed(eventId)) {
+            return;
+        }
+
         transfer.markAsProcessing();
 
         Long sourceAccountId = transfer.getSourceAccount().getId();

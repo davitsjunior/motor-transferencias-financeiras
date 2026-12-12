@@ -22,3 +22,8 @@ spring:
 
   kafka:
     bootstrap-servers: localhost:9092
+
+app:
+  outbox:
+    publisher:
+      initial-delay-ms: 3600000

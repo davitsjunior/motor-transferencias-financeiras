@@ -34,7 +34,10 @@ public class OutboxPublisherService {
         this.properties = properties;
     }
 
-    @Scheduled(fixedDelayString = "${app.outbox.publisher.fixed-delay-ms}")
+    @Scheduled(
+            initialDelayString = "${app.outbox.publisher.initial-delay-ms:0}",
+            fixedDelayString = "${app.outbox.publisher.fixed-delay-ms}"
+    )
     public void publishPendingEvents() {
 
         log.debug("Iniciando ciclo de publicação do Outbox");

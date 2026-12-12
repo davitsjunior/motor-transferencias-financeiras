@@ -104,4 +104,23 @@ public class AccountBalance {
         this.reservedBalance = this.reservedBalance.subtract(amount);
         this.updatedAt = OffsetDateTime.now();
     }
+
+    public void releaseReservation(BigDecimal amount) {
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Release amount must be positive"
+            );
+        }
+
+        if (reservedBalance.compareTo(amount) < 0) {
+            throw new IllegalArgumentException(
+                    "Insufficient reserved balance"
+            );
+        }
+
+        this.reservedBalance = this.reservedBalance.subtract(amount);
+        this.availableBalance = this.availableBalance.add(amount);
+        this.updatedAt = OffsetDateTime.now();
+    }
 }

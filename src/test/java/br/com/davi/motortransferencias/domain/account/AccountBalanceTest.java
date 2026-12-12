@@ -126,4 +126,64 @@ class AccountBalanceTest {
                 new BigDecimal("50.00").compareTo(balance.getReservedBalance())
         );
     }
+
+    @Test
+    void shouldReleaseReservationSuccessfully() {
+        balance.deposit(new BigDecimal("1000.00"));
+        balance.reserve(new BigDecimal("300.00"));
+
+        balance.releaseReservation(new BigDecimal("300.00"));
+
+        assertEquals(
+                0,
+                new BigDecimal("1000.00").compareTo(balance.getAvailableBalance())
+        );
+
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(balance.getReservedBalance())
+        );
+    }
+
+    @Test
+    void shouldRejectZeroOrNegativeReservationRelease() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> balance.releaseReservation(BigDecimal.ZERO)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> balance.releaseReservation(new BigDecimal("-10.00"))
+        );
+    }
+
+    @Test
+    void shouldRejectNullReservationRelease() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> balance.releaseReservation(null)
+        );
+    }
+
+    @Test
+    void shouldRejectReservationReleaseWhenReservedBalanceIsInsufficient() {
+        balance.deposit(new BigDecimal("100.00"));
+        balance.reserve(new BigDecimal("50.00"));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> balance.releaseReservation(new BigDecimal("60.00"))
+        );
+
+        assertEquals(
+                0,
+                new BigDecimal("50.00").compareTo(balance.getReservedBalance())
+        );
+
+        assertEquals(
+                0,
+                new BigDecimal("50.00").compareTo(balance.getAvailableBalance())
+        );
+    }
 }

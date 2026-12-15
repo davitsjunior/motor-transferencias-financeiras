@@ -101,4 +101,25 @@ public class AccountBalanceService {
                 .orElseThrow(() ->
                         new AccountBalanceNotFoundException(accountId));
     }
+
+    @Transactional
+    public void releaseReservation(Long accountId, BigDecimal amount) {
+
+        if (accountId == null || accountId <= 0) {
+            throw new IllegalArgumentException("Account ID must be positive");
+        }
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Release amount must be positive"
+            );
+        }
+
+        AccountBalance balance = accountBalanceRepository
+                .findByAccountIdForUpdate(accountId)
+                .orElseThrow(() ->
+                        new AccountBalanceNotFoundException(accountId));
+
+        balance.releaseReservation(amount);
+    }
 }

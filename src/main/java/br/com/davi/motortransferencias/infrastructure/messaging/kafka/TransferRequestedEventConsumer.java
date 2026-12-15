@@ -1,9 +1,12 @@
 
 package br.com.davi.motortransferencias.infrastructure.messaging.kafka;
 
+import br.com.davi.motortransferencias.domain.messaging.service.OrphanEventService;
+import br.com.davi.motortransferencias.domain.transfer.exception.TransferNotFoundException;
 import br.com.davi.motortransferencias.domain.transfer.service.TransferSettlementService;
 import br.com.davi.motortransferencias.infrastructure.messaging.event.TransferRequestedEvent;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 
@@ -14,10 +17,14 @@ public class TransferRequestedEventConsumer {
     private static final String EXPECTED_AGGREGATE_TYPE = "TRANSFER";
 
     private final TransferSettlementService transferSettlementService;
+    private final OrphanEventService orphanEventService;
+    private final ObjectMapper objectMapper;
 
     public TransferRequestedEventConsumer(
-            TransferSettlementService transferSettlementService
+            OrphanEventService orphanEventService, ObjectMapper objectMapper, TransferSettlementService transferSettlementService
     ) {
+        this.orphanEventService = orphanEventService;
+        this.objectMapper = objectMapper;
         this.transferSettlementService = transferSettlementService;
     }
 
@@ -87,10 +94,25 @@ public class TransferRequestedEventConsumer {
             throw new IllegalArgumentException("Aggregate ID deve ser positivo");
         }
 
-        transferSettlementService.settle(
-                transferId,
-                event.eventId(),
-                event.eventType()
-        );
+        try {
+            transferSettlementService.settle(
+                    transferId,
+                    event.eventId(),
+                    event.eventType()
+            );
+
+        } catch (TransferNotFoundException exception) {
+
+            String eventJson = objectMapper.writeValueAsString(event);
+
+            orphanEventService.register(
+                    event.eventId(),
+                    event.aggregateType(),
+                    event.aggregateId(),
+                    event.eventType(),
+                    eventJson,
+                    exception.getMessage()
+            );
+        }
     }
 }

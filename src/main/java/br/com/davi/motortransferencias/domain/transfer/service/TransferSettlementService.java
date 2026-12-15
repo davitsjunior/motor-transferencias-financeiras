@@ -6,7 +6,10 @@ import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceR
 import br.com.davi.motortransferencias.domain.ledger.service.LedgerService;
 import br.com.davi.motortransferencias.domain.messaging.service.ProcessedEventService;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.event.TransferSettledEvent;
+import br.com.davi.motortransferencias.domain.transfer.exception.TransferNotFoundException;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,17 +24,19 @@ public class TransferSettlementService {
     private final AccountBalanceRepository accountBalanceRepository;
     private final LedgerService ledgerService;
     private final ProcessedEventService processedEventService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public TransferSettlementService(
             TransferRepository transferRepository,
             AccountBalanceRepository accountBalanceRepository,
             LedgerService ledgerService,
-            ProcessedEventService processedEventService
+            ProcessedEventService processedEventService, ApplicationEventPublisher eventPublisher
     ) {
         this.transferRepository = transferRepository;
         this.accountBalanceRepository = accountBalanceRepository;
         this.ledgerService = ledgerService;
         this.processedEventService = processedEventService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -62,9 +67,8 @@ public class TransferSettlementService {
 
         Transfer transfer = transferRepository
                 .findByIdForUpdate(transferId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Transfer not found: " + transferId
-                ));
+                .orElseThrow(() -> new TransferNotFoundException(transferId)
+                );
 
         if (processedEventService.isProcessed(eventId)) {
             return;
@@ -114,5 +118,9 @@ public class TransferSettlementService {
 
         // Registro na mesma transação da liquidação.
         processedEventService.register(eventId, eventType);
+
+        eventPublisher.publishEvent(
+                new TransferSettledEvent(transfer.getId())
+        );
     }
 }

@@ -4,6 +4,7 @@ package br.com.davi.motortransferencias;
 import br.com.davi.motortransferencias.domain.account.repository.AccountBalanceRepository;
 import br.com.davi.motortransferencias.domain.account.repository.AccountRepository;
 import br.com.davi.motortransferencias.domain.ledger.repository.LedgerEntryRepository;
+import br.com.davi.motortransferencias.domain.messaging.repository.OrphanEventRepository;
 import br.com.davi.motortransferencias.domain.messaging.repository.ProcessedEventRepository;
 import br.com.davi.motortransferencias.domain.outbox.OutboxEventStatus;
 import br.com.davi.motortransferencias.domain.outbox.repository.OutboxEventRepository;
@@ -17,6 +18,7 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +49,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.awaitility.Awaitility.await;
@@ -67,6 +70,7 @@ class TransferEndToEndIntegrationTest {
 
     private static final String TRANSFER_TOPIC = "transfer.requested";
     private static final String DLT_TOPIC = "transfer.requested.dlt";
+    private static final String INVALID_DLT_TOPIC = "transfer.requested.dlt.invalid";
 
     @Container
     static final PostgreSQLContainer<?> postgres =
@@ -122,6 +126,9 @@ class TransferEndToEndIntegrationTest {
     @Autowired
     LedgerEntryRepository ledgerEntryRepository;
 
+    @Autowired
+    private OrphanEventRepository orphanEventRepository;
+
     @MockitoSpyBean
     private TransferRequestedKafkaListener transferRequestedKafkaListener;
 
@@ -132,6 +139,7 @@ class TransferEndToEndIntegrationTest {
 
         ledgerEntryRepository.deleteAll();
         processedEventRepository.deleteAll();
+        orphanEventRepository.deleteAll();
         outboxEventRepository.deleteAll();
         transferRepository.deleteAll();
         accountBalanceRepository.deleteAll();
@@ -162,10 +170,23 @@ class TransferEndToEndIntegrationTest {
                 );
             }
 
+            if (!existingTopics.contains(INVALID_DLT_TOPIC)) {
+                topicsToCreate.add(
+                        new NewTopic(INVALID_DLT_TOPIC, 1, (short) 1)
+                );
+            }
+
             if (!topicsToCreate.isEmpty()) {
-                admin.createTopics(topicsToCreate)
-                        .all()
-                        .get(10, TimeUnit.SECONDS);
+                try {
+                    admin.createTopics(topicsToCreate)
+                            .all()
+                            .get(10, TimeUnit.SECONDS);
+
+                } catch (ExecutionException exception) {
+                    if (!(exception.getCause() instanceof TopicExistsException)) {
+                        throw exception;
+                    }
+                }
             }
         }
 
@@ -454,17 +475,43 @@ class TransferEndToEndIntegrationTest {
                 "O DLT deve conter o ID do evento original"
         );
 
-        // A transferência deve continuar pendente,
-        // pois a transação de liquidação foi revertida após a falha.
-        var transfer = transferRepository.findById(transferId)
-                .orElseThrow();
+        // Aguarda o consumidor da DLT concluir o tratamento da falha.
+        await()
+                .atMost(30, TimeUnit.SECONDS)
+                .untilAsserted(() -> {
 
-        assertEquals(
-                TransferStatus.PENDING,
-                transfer.getStatus()
-        );
+                    var transfer = transferRepository
+                            .findById(transferId)
+                            .orElseThrow();
 
-        // A reserva da origem deve continuar preservada.
+                    assertEquals(
+                            TransferStatus.FAILED,
+                            transfer.getStatus()
+                    );
+
+                    assertTrue(
+                            processedEventRepository.existsByEventId(
+                                    event.getEventId()
+                            )
+                    );
+
+                    BigDecimal reservedBalance = jdbcTemplate.queryForObject(
+                            """
+                            SELECT reserved_balance
+                            FROM account_balances
+                            WHERE account_id = ?
+                            """,
+                            BigDecimal.class,
+                            sourceId
+                    );
+
+                    assertEquals(
+                            0,
+                            BigDecimal.ZERO.compareTo(reservedBalance)
+                    );
+                });
+
+        // A reserva da origem deve estar totalmente liberada.
         BigDecimal sourceAvailable = jdbcTemplate.queryForObject(
                 """
                 SELECT available_balance
@@ -487,12 +534,12 @@ class TransferEndToEndIntegrationTest {
 
         assertEquals(
                 0,
-                new BigDecimal("400.00").compareTo(sourceAvailable)
+                new BigDecimal("500.00").compareTo(sourceAvailable)
         );
 
         assertEquals(
                 0,
-                new BigDecimal("100.00").compareTo(sourceReserved)
+                BigDecimal.ZERO.compareTo(sourceReserved)
         );
 
         // Nenhum lançamento contábil pode ter sido persistido.
@@ -508,9 +555,9 @@ class TransferEndToEndIntegrationTest {
 
         assertEquals(0, ledgerEntries);
 
-        // O evento não pode ser marcado como processado.
+        // O evento deve ser marcado como processado após a recuperação permanente.
         assertTrue(
-                !processedEventRepository.existsByEventId(
+                processedEventRepository.existsByEventId(
                         event.getEventId()
                 )
         );

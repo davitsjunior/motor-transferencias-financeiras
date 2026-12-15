@@ -13,6 +13,10 @@ public record KafkaRetryProperties(
     ) {}
 
     public record Dlt(
-            String topic
+            String topic,
+            String groupId,
+            String invalidTopic,
+            long intervalMs,
+            long maxAttempts
     ) {}
 }

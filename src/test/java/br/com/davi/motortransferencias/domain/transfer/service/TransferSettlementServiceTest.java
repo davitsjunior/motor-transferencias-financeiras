@@ -8,6 +8,7 @@ import br.com.davi.motortransferencias.domain.ledger.service.LedgerService;
 import br.com.davi.motortransferencias.domain.messaging.service.ProcessedEventService;
 import br.com.davi.motortransferencias.domain.transfer.TransferStatus;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
+import br.com.davi.motortransferencias.domain.transfer.exception.TransferNotFoundException;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,6 +16,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -44,6 +46,9 @@ class TransferSettlementServiceTest {
 
     @Mock
     private ProcessedEventService processedEventService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private TransferSettlementService transferSettlementService;
@@ -144,7 +149,7 @@ class TransferSettlementServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(
-                IllegalArgumentException.class,
+                TransferNotFoundException.class,
                 () -> transferSettlementService.settle(
                         999L, EVENT_ID, EVENT_TYPE
                 )

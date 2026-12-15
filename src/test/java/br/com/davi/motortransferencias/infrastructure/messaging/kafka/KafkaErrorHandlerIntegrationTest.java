@@ -2,6 +2,7 @@ package br.com.davi.motortransferencias.infrastructure.messaging.kafka;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.listener.AbstractMessageListenerContainer;
@@ -18,10 +19,15 @@ class KafkaErrorHandlerIntegrationTest {
     private KafkaListenerEndpointRegistry registry;
 
     @Autowired
-    private DefaultErrorHandler errorHandler;
+    @Qualifier("kafkaErrorHandler")
+    private DefaultErrorHandler kafkaErrorHandler;
+
+    @Autowired
+    @Qualifier("dltErrorHandler")
+    private DefaultErrorHandler dltErrorHandler;
 
     @Test
-    void shouldRegisterConfiguredErrorHandlerInKafkaListenerContainer() {
+    void shouldRegisterConfiguredErrorHandlersInKafkaListenerContainers() {
         var containers = registry.getListenerContainers();
 
         assertFalse(
@@ -29,7 +35,11 @@ class KafkaErrorHandlerIntegrationTest {
                 "Nenhum container Kafka foi registrado"
         );
 
-        containers.forEach(container -> {
+        boolean mainHandlerFound = false;
+        boolean dltHandlerFound = false;
+
+        for (var container : containers) {
+
             assertInstanceOf(
                     AbstractMessageListenerContainer.class,
                     container
@@ -38,11 +48,31 @@ class KafkaErrorHandlerIntegrationTest {
             var kafkaContainer =
                     (AbstractMessageListenerContainer<?, ?>) container;
 
-            assertSame(
-                    errorHandler,
-                    kafkaContainer.getCommonErrorHandler(),
-                    "O container não recebeu o DefaultErrorHandler configurado"
+            var configuredHandler = kafkaContainer.getCommonErrorHandler();
+
+            if (configuredHandler == kafkaErrorHandler) {
+                mainHandlerFound = true;
+            }
+
+            if (configuredHandler == dltErrorHandler) {
+                dltHandlerFound = true;
+            }
+
+            assertTrue(
+                    configuredHandler == kafkaErrorHandler
+                            || configuredHandler == dltErrorHandler,
+                    "Container Kafka recebeu um ErrorHandler não configurado"
             );
-        });
+        }
+
+        assertTrue(
+                mainHandlerFound,
+                "O consumidor principal não recebeu o kafkaErrorHandler"
+        );
+
+        assertTrue(
+                dltHandlerFound,
+                "O consumidor DLT não recebeu o dltErrorHandler"
+        );
     }
 }

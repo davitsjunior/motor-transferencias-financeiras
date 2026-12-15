@@ -35,7 +35,13 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldConfigureThreeRetriesBeforeDeadLetter() {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaErrorHandlerConfiguration configuration =
@@ -58,16 +64,20 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldConfigureDeadLetterPublishingRecoverer() {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaErrorHandlerConfiguration configuration =
                 new KafkaErrorHandlerConfiguration();
 
         KafkaTemplate<String, String> kafkaTemplate =
-                mock(
-                        KafkaTemplate.class
-                );
+                mock(KafkaTemplate.class);
 
         var recoverer = configuration.deadLetterPublishingRecoverer(
                 kafkaTemplate,
@@ -81,7 +91,13 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldCreateErrorHandlerWithPermanentExceptions() {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaErrorHandlerConfiguration configuration =
@@ -109,7 +125,13 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldClassifyPermanentExceptionsAsNotRetryable() throws Exception {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaErrorHandlerConfiguration configuration =
@@ -156,7 +178,13 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldSendPermanentExceptionsDirectlyToRecovery() throws Exception {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaErrorHandlerConfiguration configuration =
@@ -215,7 +243,13 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldRetryTransientExceptionsThreeTimesBeforeRecovery() {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaErrorHandlerConfiguration configuration =
@@ -278,7 +312,13 @@ class KafkaErrorHandlerConfigurationTest {
     void shouldPublishToDeadLetterTopicPreservingOriginalPartition() {
         KafkaRetryProperties properties = new KafkaRetryProperties(
                 new KafkaRetryProperties.Retry(2000L, 3L),
-                new KafkaRetryProperties.Dlt("transfer.requested.dlt")
+                new KafkaRetryProperties.Dlt(
+                        "transfer.requested.dlt",
+                        "transfer-failure-group",
+                        "transfer.requested.dlt.invalid",
+                        2000L,
+                        3L
+                )
         );
 
         KafkaTemplate<String, String> kafkaTemplate =

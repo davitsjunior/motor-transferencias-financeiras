@@ -8,11 +8,14 @@ import br.com.davi.motortransferencias.domain.account.repository.AccountReposito
 import br.com.davi.motortransferencias.domain.ledger.entity.LedgerEntryType;
 import br.com.davi.motortransferencias.domain.ledger.repository.LedgerEntryRepository;
 import br.com.davi.motortransferencias.domain.messaging.entity.ProcessedEvent;
+import br.com.davi.motortransferencias.domain.messaging.repository.OrphanEventRepository;
 import br.com.davi.motortransferencias.domain.messaging.repository.ProcessedEventRepository;
+import br.com.davi.motortransferencias.domain.messaging.service.OrphanEventService;
 import br.com.davi.motortransferencias.domain.messaging.service.ProcessedEventService;
 import br.com.davi.motortransferencias.domain.transfer.entity.Transfer;
 import br.com.davi.motortransferencias.domain.transfer.repository.TransferRepository;
 import br.com.davi.motortransferencias.domain.transfer.service.TransferSettlementService;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -74,6 +78,18 @@ class TransferSettlementIntegrationTest {
     @Autowired
     private ProcessedEventService processedEventService;
 
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private OrphanEventRepository orphanEventRepository;
+
+    @Autowired
+    private OrphanEventService orphanEventService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @BeforeEach
     void cleanDatabase() {
         processedEventRepository.deleteAll();
@@ -81,6 +97,10 @@ class TransferSettlementIntegrationTest {
         transferRepository.deleteAll();
         accountBalanceRepository.deleteAll();
         accountRepository.deleteAll();
+        orphanEventRepository.deleteAll();
+
+        // Reinicia os registros de métricas entre os testes.
+        meterRegistry.clear();
     }
 
     @Test
@@ -103,10 +123,9 @@ class TransferSettlementIntegrationTest {
         accountBalanceRepository.saveAndFlush(sourceBalance);
 
         // Cria saldo do destino
-        AccountBalance destinationBalance =
-                accountBalanceRepository.saveAndFlush(
-                        new AccountBalance(destination)
-                );
+        accountBalanceRepository.saveAndFlush(
+                new AccountBalance(destination)
+        );
 
         // Cria transferência pendente
         Transfer transfer = transferRepository.saveAndFlush(
@@ -124,7 +143,12 @@ class TransferSettlementIntegrationTest {
 
         UUID eventId = UUID.randomUUID();
 
-        // Act: liquida e provoca falha na mesma transação
+        // Captura a métrica antes da transação.
+        double settledBefore = meterRegistry
+                .counter("transfers.settled")
+                .count();
+
+        // Act: liquida e provoca falha na mesma transação.
         TransactionTemplate transactionTemplate =
                 new TransactionTemplate(transactionManager);
 
@@ -144,7 +168,7 @@ class TransferSettlementIntegrationTest {
                 })
         );
 
-        // Assert: consulta os dados após o rollback
+        // Assert: consulta os dados após o rollback.
         AccountBalance updatedSource =
                 accountBalanceRepository.findById(sourceId).orElseThrow();
 
@@ -154,41 +178,49 @@ class TransferSettlementIntegrationTest {
         Transfer updatedTransfer =
                 transferRepository.findById(transferId).orElseThrow();
 
-        // O saldo disponível deve permanecer em R$ 400,00
+        // A métrica não pode aumentar porque a transação sofreu rollback.
+        assertEquals(
+                settledBefore,
+                meterRegistry.counter("transfers.settled").count(),
+                0.0,
+                "A métrica não deve ser incrementada em caso de rollback"
+        );
+
+        // O saldo disponível deve permanecer em R$ 400,00.
         assertEquals(
                 0,
                 new BigDecimal("400.00")
                         .compareTo(updatedSource.getAvailableBalance())
         );
 
-        // A reserva deve permanecer em R$ 100,00
+        // A reserva deve permanecer em R$ 100,00.
         assertEquals(
                 0,
                 new BigDecimal("100.00")
                         .compareTo(updatedSource.getReservedBalance())
         );
 
-        // O destino não deve receber o crédito
+        // O destino não deve receber o crédito.
         assertEquals(
                 0,
                 BigDecimal.ZERO
                         .compareTo(updatedDestination.getAvailableBalance())
         );
 
-        // A transferência deve continuar pendente
+        // A transferência deve continuar pendente.
         assertEquals(
                 TransferStatus.PENDING,
                 updatedTransfer.getStatus()
         );
 
-        // Os lançamentos do Ledger também devem sofrer rollback
+        // Os lançamentos do Ledger também devem sofrer rollback.
         assertEquals(
                 0,
                 ledgerEntryRepository.count(),
                 "Os lançamentos do Ledger devem ser desfeitos no rollback"
         );
 
-        // O evento processado também deve sofrer rollback
+        // O evento processado também deve sofrer rollback.
         assertFalse(
                 processedEventRepository.existsByEventId(eventId),
                 "O evento processado deve ser desfeito no rollback"
@@ -227,11 +259,25 @@ class TransferSettlementIntegrationTest {
 
         UUID eventId = UUID.randomUUID();
 
-        // Executa a liquidação
+        // Captura a métrica antes da liquidação.
+        double settledBefore = meterRegistry
+                .counter("transfers.settled")
+                .count();
+
+        // Executa a liquidação.
         transferSettlementService.settle(
                 transfer.getId(),
                 eventId,
                 EVENT_TYPE
+        );
+
+        // A chamada retorna após o commit da transação.
+        // O listener AFTER_COMMIT já deve ter incrementado a métrica.
+        assertEquals(
+                settledBefore + 1,
+                meterRegistry.counter("transfers.settled").count(),
+                0.0,
+                "A métrica deve ser incrementada após o commit"
         );
 
         var entries = ledgerEntryRepository.findAll();
@@ -248,11 +294,11 @@ class TransferSettlementIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        // Confere as contas dos lançamentos
+        // Confere as contas dos lançamentos.
         assertEquals(source.getId(), debit.getAccount().getId());
         assertEquals(destination.getId(), credit.getAccount().getId());
 
-        // Confere os valores
+        // Confere os valores.
         assertEquals(
                 0,
                 new BigDecimal("100.00").compareTo(debit.getAmount())
@@ -263,7 +309,7 @@ class TransferSettlementIntegrationTest {
                 new BigDecimal("100.00").compareTo(credit.getAmount())
         );
 
-        // Confere o status da transferência
+        // Confere o status da transferência.
         assertEquals(
                 TransferStatus.COMPLETED,
                 transferRepository.findById(transfer.getId())
@@ -271,7 +317,7 @@ class TransferSettlementIntegrationTest {
                         .getStatus()
         );
 
-        // Confere a persistência do evento processado
+        // Confere a persistência do evento processado.
         assertTrue(
                 processedEventRepository.existsByEventId(eventId),
                 "O evento deve ser registrado após a liquidação"
@@ -307,5 +353,76 @@ class TransferSettlementIntegrationTest {
         processedEventService.register(eventId, EVENT_TYPE);
 
         assertTrue(processedEventService.isProcessed(eventId));
+    }
+
+    @Test
+    void shouldPersistOrphanEventWithJsonPayload() {
+
+        UUID eventId = UUID.randomUUID();
+
+        String payload = """
+            {
+                "sourceAccountId": 27,
+                "destinationAccountId": 28,
+                "amount": 30.00
+            }
+            """;
+
+        orphanEventService.register(
+                eventId,
+                "TRANSFER",
+                "999",
+                "TRANSFER_REQUESTED",
+                payload,
+                "Transfer not found: 999"
+        );
+
+        var orphanEvent = orphanEventRepository
+                .findByEventId(eventId)
+                .orElseThrow();
+
+        assertEquals(eventId, orphanEvent.getEventId());
+        assertEquals("TRANSFER", orphanEvent.getAggregateType());
+        assertEquals("999", orphanEvent.getAggregateId());
+        assertEquals("TRANSFER_REQUESTED", orphanEvent.getEventType());
+        assertEquals("Transfer not found: 999", orphanEvent.getReason());
+        assertNotNull(orphanEvent.getDetectedAt());
+        assertEquals(
+                objectMapper.readTree(payload),
+                objectMapper.readTree(orphanEvent.getPayload())
+        );
+    }
+
+    @Test
+    void shouldKeepOrphanEventWhenOuterTransactionRollsBack() {
+        UUID eventId = UUID.randomUUID();
+
+        String payload = """
+            {
+                "sourceAccountId": 27,
+                "destinationAccountId": 28,
+                "amount": 30.00
+            }
+            """;
+
+        TransactionTemplate transactionTemplate =
+                new TransactionTemplate(transactionManager);
+
+        assertThrows(RuntimeException.class, () ->
+                transactionTemplate.execute(status -> {
+                    orphanEventService.register(
+                            eventId,
+                            "TRANSFER",
+                            "999",
+                            "TRANSFER_REQUESTED",
+                            payload,
+                            "Transfer not found: 999"
+                    );
+
+                    throw new RuntimeException("Forçando rollback da transação externa");
+                })
+        );
+
+        assertTrue(orphanEventRepository.existsByEventId(eventId));
     }
 }

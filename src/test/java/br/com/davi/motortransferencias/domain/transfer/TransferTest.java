@@ -231,6 +231,34 @@ class TransferTest {
         assertThrows(IllegalStateException.class, transfer::fail);
     }
 
+    @Test
+    void shouldMoveFromPendingToFailedPermanently() {
+        Transfer transfer = createTransfer();
+
+        transfer.failPermanently();
+
+        assertEquals(TransferStatus.FAILED, transfer.getStatus());
+    }
+
+    @Test
+    void shouldMoveFromProcessingToFailedPermanently() {
+        Transfer transfer = createTransfer();
+        transfer.markAsProcessing();
+
+        transfer.failPermanently();
+
+        assertEquals(TransferStatus.FAILED, transfer.getStatus());
+    }
+
+    @Test
+    void shouldNotFailPermanentlyCompletedTransfer() {
+        Transfer transfer = createTransfer();
+        transfer.markAsProcessing();
+        transfer.complete();
+
+        assertThrows(IllegalStateException.class, transfer::failPermanently);
+    }
+
     private Transfer createTransfer() {
         return new Transfer(
                 sourceAccount,

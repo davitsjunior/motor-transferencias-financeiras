@@ -2,6 +2,7 @@ package br.com.davi.motortransferencias.infrastructure.messaging.kafka;
 
 import br.com.davi.motortransferencias.config.KafkaRetryProperties;
 import org.apache.kafka.common.TopicPartition;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -44,6 +45,7 @@ public class KafkaErrorHandlerConfiguration {
 
     @Bean
     public DefaultErrorHandler kafkaErrorHandler(
+            @Qualifier("deadLetterPublishingRecoverer")
             DeadLetterPublishingRecoverer recoverer,
             FixedBackOff kafkaRetryBackOff
     ) {

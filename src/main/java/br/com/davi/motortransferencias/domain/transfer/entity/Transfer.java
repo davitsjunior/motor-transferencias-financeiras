@@ -142,6 +142,18 @@ public class Transfer {
         this.updatedAt = OffsetDateTime.now();
     }
 
+    public void failPermanently() {
+        if (this.status != TransferStatus.PENDING
+                && this.status != TransferStatus.PROCESSING) {
+            throw new IllegalStateException(
+                    "Only pending or processing transfers can fail permanently"
+            );
+        }
+
+        this.status = TransferStatus.FAILED;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
     public Long getId() {
         return id;
     }

@@ -265,6 +265,87 @@ class AccountBalanceServiceTest {
     }
 
     @Test
+    void shouldReleaseReservationSuccessfully() {
+
+        balance.reserve(new BigDecimal("300.00"));
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(1L))
+                .thenReturn(Optional.of(balance));
+
+        accountBalanceService.releaseReservation(
+                1L,
+                new BigDecimal("300.00")
+        );
+
+        assertEquals(
+                0,
+                new BigDecimal("1000.00").compareTo(balance.getAvailableBalance())
+        );
+
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(balance.getReservedBalance())
+        );
+
+        verify(accountBalanceRepository).findByAccountIdForUpdate(1L);
+    }
+
+    @Test
+    void shouldRejectInvalidAccountIdForReservationRelease() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.releaseReservation(
+                        0L, new BigDecimal("100.00"))
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.releaseReservation(
+                        null, new BigDecimal("100.00"))
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldRejectInvalidReservationReleaseAmount() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.releaseReservation(1L, BigDecimal.ZERO)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.releaseReservation(
+                        1L, new BigDecimal("-10.00"))
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> accountBalanceService.releaseReservation(1L, null)
+        );
+
+        verifyNoInteractions(accountBalanceRepository);
+    }
+
+    @Test
+    void shouldRejectReservationReleaseWhenBalanceDoesNotExist() {
+
+        when(accountBalanceRepository.findByAccountIdForUpdate(999L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                AccountBalanceNotFoundException.class,
+                () -> accountBalanceService.releaseReservation(
+                        999L, new BigDecimal("100.00"))
+        );
+
+        verify(accountBalanceRepository).findByAccountIdForUpdate(999L);
+    }
+
+    @Test
     void shouldConsumeReservationSuccessfully() {
 
         balance.reserve(new BigDecimal("300.00"));

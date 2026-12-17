@@ -13,6 +13,7 @@ import br.com.davi.motortransferencias.domain.transfer.repository.TransferReposi
 import br.com.davi.motortransferencias.infrastructure.messaging.kafka.TransferRequestedKafkaListener;
 import br.com.davi.motortransferencias.infrastructure.messaging.service.OutboxPublisherService;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -128,6 +129,9 @@ class TransferEndToEndIntegrationTest {
 
     @Autowired
     private OrphanEventRepository orphanEventRepository;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @MockitoSpyBean
     private TransferRequestedKafkaListener transferRequestedKafkaListener;
@@ -379,6 +383,10 @@ class TransferEndToEndIntegrationTest {
     @Test
     void shouldSendMessageToDltAfterExhaustingRetries() throws Exception {
 
+        double failedBefore = meterRegistry
+                .counter("transfers.failed")
+                .count();
+
         // Arrange: cria as contas pela API.
         Long sourceId = createAccount(
                 "900003",
@@ -479,6 +487,13 @@ class TransferEndToEndIntegrationTest {
         await()
                 .atMost(30, TimeUnit.SECONDS)
                 .untilAsserted(() -> {
+
+                    assertEquals(
+                            failedBefore + 1,
+                            meterRegistry.counter("transfers.failed").count(),
+                            0.0,
+                            "A métrica deve ser incrementada após a falha permanente"
+                    );
 
                     var transfer = transferRepository
                             .findById(transferId)

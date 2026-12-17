@@ -26,6 +26,7 @@ public class TransferFailureKafkaListener {
     }
 
     @KafkaListener(
+            id = "transferFailureListener",
             topics = "${app.kafka.dlt.topic}",
             groupId = "${app.kafka.dlt.group-id}",
             containerFactory = "dltKafkaListenerContainerFactory"

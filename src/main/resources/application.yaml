@@ -69,10 +69,17 @@ management:
           - health
           - info
           - prometheus
+          - beans
+          - metrics
 
   endpoint:
     health:
       show-details: never
+
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 logging:
   level:

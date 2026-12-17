@@ -54,6 +54,17 @@ services:
       retries: 15
 
 
+  kafka-init:
+    image: apache/kafka:4.1.1
+    container_name: motor-transferencias-kafka-init
+    entrypoint: [ "/bin/bash", "/scripts/create-topics.sh" ]
+    restart: "no"
+    volumes:
+      - ./scripts/kafka/create-topics.sh:/scripts/create-topics.sh:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   prometheus:
     image: prom/prometheus:latest
     container_name: motor-transferencias-prometheus
@@ -74,6 +85,9 @@ services:
       - "3000:3000"
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
 

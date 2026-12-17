@@ -21,6 +21,7 @@ public class TransferRequestedKafkaListener {
     }
 
     @KafkaListener(
+            id = "transferRequestedListener",
             topics = "${app.outbox.publisher.topic}",
             groupId = "${spring.kafka.consumer.group-id}"
     )
